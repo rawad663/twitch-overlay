@@ -65,11 +65,27 @@ For phone or remote control, use the `!brb` / `!soon` / `!afk` / `!back` chat co
 | `live=1` | Connect to Twitch even outside OBS (skips demo traffic) |
 | `demo=1` | Force fake chat/alerts |
 | `guide=1` | Draw the keep-out boxes |
+| `banner=x,y` / `banner=x,y,w` | Move this source's alert banner — see [Moving the alert banner](#moving-the-alert-banner) |
 | `token=` / `client_id=` | Follow alerts and lifetime totals. Stays in the OBS URL, never in the repo |
 | `volume=0.5` | Alert volume 0–1 |
 | `mute=1` | Mute sounds |
 
 Outside OBS the overlay auto-demos unless you pass `?live=1`. Saved dock settings override URL params.
+
+### Moving the alert banner
+
+The banner (follows, subs, gifts, raids, cheers, `!say`, `!fate`) normally unfurls at `x680 y480`, 560 wide, on the HUD and at `x860 y700`, 700 wide, in chill. `banner=x,y` moves it for **that source only** — the numbers are the top-left corner on the 1920×1080 stage, and an optional third value sets the width:
+
+```
+https://rawad663.github.io/twitch-overlay/?banner=1180,120
+https://rawad663.github.io/twitch-overlay/?mode=chill&banner=900,80,640
+```
+
+Each OBS browser source has its own URL, so each scene can put the banner somewhere different. Add `&guide=1` while tuning to see a box where it will land. The value is clamped to the stage, and a malformed one is ignored. A moved banner no longer shifts down for an open poll. The support card stays up through alerts, so keep a moved banner clear of it.
+
+Away sources (`afk` / `brb` / `soon`) never draw the banner — the HUD layered on top does. Give the away source the same `banner=` as that HUD and it keeps its stars out from under it.
+
+Two HUD sources with different `banner=` values are two HUD copies, each with its own chat connection and alert sound. If alerts play twice, turn on **Control audio via OBS** for them so only the one in the live scene is heard.
 
 ## Chat commands
 

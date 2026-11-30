@@ -1,5 +1,6 @@
 "use client";
 
+import type { Rect } from "@/design/stage";
 import type { AlertEvent } from "../director/director";
 import s from "../overlay.module.css";
 
@@ -23,20 +24,26 @@ export function Oracle({
   evt,
   lowered,
   chill,
+  at,
 }: {
   evt: AlertEvent | null;
   lowered: boolean;
   chill: boolean;
+  /** `?banner=` override; null keeps the stylesheet's lane */
+  at: Rect | null;
 }) {
   if (!evt) return null;
 
   const tier = evt.tier ? (TIER_CLASS[evt.tier] ?? "") : "";
+  // Inline, so it also outranks `.lowered`: a banner that was moved on purpose
+  // is no longer sitting under the poll and has nothing to duck.
+  const spot = at ? { left: at[0], top: at[1], width: at[2] } : null;
 
   return (
     <div
       key={evt.id}
       className={`${s.oracle} ${tier} ${lowered ? s.lowered : ""} ${chill ? s.chillOracle : ""}`}
-      style={{ animationDuration: `${evt.dur}ms` }}
+      style={{ animationDuration: `${evt.dur}ms`, ...spot }}
     >
       <div className={s.rod} />
       <div className={s.cloth}>
