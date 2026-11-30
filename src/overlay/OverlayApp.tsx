@@ -182,6 +182,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         mode,
         demo,
         minutes: params.minutes,
+        banner: params.banner,
         beats: moon.beats.current,
         session: ledger,
         onStatus: (st) => {
@@ -193,7 +194,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       sc.setAfkReason(afkReasonRef.current);
       sc.mount(el);
     },
-    [chill, mode, demo, params.minutes, moon.beats, ledger],
+    [chill, mode, demo, params.minutes, params.banner, moon.beats, ledger],
   );
 
   useEffect(() => {
@@ -537,7 +538,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   return (
     <div className={rootClass}>
       <div className={s.stage} style={stageStyle}>
-        {guide && <Zones chill={chill} scene={scene} />}
+        {guide && <Zones chill={chill} scene={scene} banner={params.banner} />}
 
         {/* The HUD belongs to its own source. In scene mode it simply isn't
             mounted — the away scene is layered UNDER the HUD in OBS, so
@@ -570,7 +571,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
 
         {/* Chill has no HUD layered over it, so the banner comes back here —
             moved right to clear the camera frame. */}
-        {(!scene || chill) && <Oracle evt={banner} lowered={pollOn} chill={chill} />}
+        {(!scene || chill) && <Oracle evt={banner} lowered={pollOn} chill={chill} at={params.banner} />}
 
         {/* After SceneLayer so querySelector("canvas") still hits the sky. */}
         <BalloonLayer field={balloons} />

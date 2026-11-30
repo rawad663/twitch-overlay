@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { CHILL_ZONES, HUD_LANES, STAGE_H, STAGE_W, bannerOverride, chillZones, keepOut } from "./stage";
+
+describe("bannerOverride", () => {
+  it("reads x,y and keeps the mode's own width", () => {
+    expect(bannerOverride("100,200", false)).toEqual([100, 200, 560, 160]);
+    expect(bannerOverride("100,200", true)).toEqual([100, 200, 700, 160]);
+  });
+
+  it("takes an optional width", () => {
+    expect(bannerOverride("100, 200, 480", false)).toEqual([100, 200, 480, 160]);
+  });
+
+  it("leaves the banner in its lane when the value is malformed", () => {
+    for (const raw of [null, "", "100", "100,", ",200", "a,b", "100,200,wide", "1,2,3,4", "100;200"]) {
+      expect(bannerOverride(raw, false), String(raw)).toBeNull();
+    }
+  });
+
+  it("cannot be parked off the stage", () => {
+    const [x, y, w, h] = bannerOverride("5000,5000,900", false)!;
+    expect(x + w).toBe(STAGE_W);
+    expect(y + h).toBe(STAGE_H);
+    expect(bannerOverride("-50,-50", false)).toEqual([0, 0, 560, 160]);
+  });
+
+  it("keeps the width readable and on the stage", () => {
+    expect(bannerOverride("0,0,10", false)![2]).toBe(320);
+    expect(bannerOverride("300,0,9999", false)).toEqual([0, 0, STAGE_W, 160]);
+  });
+});
+
+describe("a moved banner's keep-out", () => {
+  const moved = bannerOverride("1200,100", true)!;
+
+  it("replaces chill's banner lane rather than adding a second one", () => {
+    const zones = chillZones(moved);
+    expect(zones).toHaveLength(CHILL_ZONES.length);
+    expect(zones.find((z) => z.label === "alert banner")!.rect).toBe(moved);
+    expect(keepOut(true, moved)).toHaveLength(keepOut(true).length);
+    expect(keepOut(true, moved)).toContain(moved);
+  });
+
+  it("keeps the HUD's lane on an away source — the poll still lives there", () => {
+    const blocked = keepOut(false, moved);
+    expect(blocked).toContain(HUD_LANES.banner);
+    expect(blocked).toContain(moved);
+  });
+
+  it("changes nothing without an override", () => {
+    expect(chillZones()).toBe(CHILL_ZONES);
+    expect(keepOut(false)).not.toContain(moved);
+  });
+});

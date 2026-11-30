@@ -102,6 +102,8 @@ Chill has no HUD over it, so it uses its own set (`CONFIG.camera` drives the fir
 
 `?guide=1` draws them (`?mode=chill&guide=1` for the chill set).
 
+`?banner=x,y[,w]` moves the alert banner for one source, so each OBS scene can place it. `bannerOverride()` in `stage.ts` parses and clamps it, and the same rect feeds the banner's inline position, the star keep-out and the guide box. Malformed values return null (banner stays in its lane) — a typo must not pin it to 0,0. On an away source the override is *added* to the HUD lanes rather than replacing the banner lane, because the poll shares that lane and does not move.
+
 ## Conventions
 
 - Edit `CONFIG` in `src/config/config.ts` for channel/cooldowns/copy. Everything else is the product.

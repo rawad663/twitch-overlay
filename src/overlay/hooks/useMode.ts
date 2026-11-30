@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { CONFIG } from "@/config/config";
+import { bannerOverride, type Rect } from "@/design/stage";
 
 export type OverlayMode = "hud" | "afk" | "brb" | "soon" | "scene" | "chill";
 
@@ -19,6 +20,8 @@ export type OverlayParams = {
   /** null when ?volume= was absent, so saved settings still win */
   volume: number | null;
   minutes: number | null;
+  /** `?banner=x,y[,w]` — null leaves the alert banner in its normal lane */
+  banner: Rect | null;
 };
 
 const SCENE_MODES = new Set(["afk", "brb", "soon", "scene", "chill"]);
@@ -52,6 +55,7 @@ export function parseParams(search: string, inOBS: boolean): OverlayParams {
     muted: qs.get("mute") === "1",
     volume,
     minutes: min !== null && !Number.isNaN(min) ? Math.max(1, Math.min(180, min)) : null,
+    banner: bannerOverride(qs.get("banner"), mode === "chill"),
   };
 }
 

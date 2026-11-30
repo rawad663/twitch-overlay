@@ -12,6 +12,8 @@ export type SceneOptions = {
   demo: boolean;
   /** initial countdown from ?min=, re-read on every OBS show */
   minutes: number | null;
+  /** `?banner=` override, so stars stay out from under a moved banner */
+  banner?: Rect | null;
   /** the moon's `beats` array — shared, not copied */
   beats: number[];
   /** night's sky from a previous source; stars are re-placed for this layout */
@@ -90,9 +92,9 @@ export class Scene {
        land in its lanes — plus our own text blocks. Chill: no HUD is layered,
        so the only keep-outs are the camera frame and our own copy. */
     this.blocked = opts.chill
-      ? keepOut(true)
+      ? keepOut(true, opts.banner)
       : [
-          ...keepOut(false),
+          ...keepOut(false, opts.banner),
           [150, 240, 860, 320], // our own status block
           [150, 860, 500, 170], // our own goal bars
           [1140, 880, 670, 130], // our own prompt
