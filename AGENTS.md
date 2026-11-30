@@ -21,7 +21,7 @@ src/
     chat/               irc.ts · parse.ts · handle.ts · emotes.ts
     twitch/             helix.ts · eventsub.ts · milestones.ts
     clips/              library.ts · select.ts · useClips.ts
-    audio/sound.ts      Web Audio synthesis, no files
+    audio/              cues.ts (what each alert sounds like, pure) · sound.ts (Web Audio synthesis, no files)
     hooks/ components/  OverlayApp.tsx wires it all together
   admin/                hooks/ + components/, AdminPanel.tsx
 scripts/                verify · compare · diff-shots (Playwright)
@@ -51,6 +51,7 @@ admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay 
 - **IRC** reconnects every 4s. Follows are the one event it will not send; without a token that block no-ops.
 - **`handle()`** takes a `ChatDeps` object rather than importing modules. That is deliberate: the single-file version had `Moon → Director → Milestones → Moon` forward references that would be a circular import here. **The mod gate ordering is load-bearing** — `!fate`, `!fatepoe`, `!wave`, `!heart`, `!moon`, `!clip`, `!1`, `!2` sit *above* `if (!m.mod) return`.
 - **Director** — one serial banner queue. Priority raid 50 > massgift 45 > sub/gift 40 > bigcheer 35 > cheer 20 > follow 15 > welcome 12 > system 10, FIFO within a tier. Over `queueCap` the lowest is shed, except sub/gift/massgift/raid which are never shed. React subscribes to the current banner only; the `key` on the banner element restarts the unfurl animation (the old code forced a reflow).
+- **Sound** — a ladder: every rung is longer *and* louder than the one below. cheer < big cheer < sub < tier 2 < tier 3 < mass gift / raid < big raid. `cueFor()` places an alert on it from `amount` (bits, gifted count, raid viewers) and `plan` (`msg-param-sub-plan`); `compose()` writes the notes; `sound.ts` only renders them. `cues.test.ts` enforces the order and that no sound outlives its own banner. The follow chime is a cue too but not a rung — one fixed level, below any sub; welcomes and system notices are silent. The output ceiling is a tanh shaper, not a compressor — makeup gain would flatten the ladder.
 - **Alerts** — merges Twitch's noise: queued follows collapse into one banner, a `submysterygift` suppresses its per-recipient `subgift`s for 15s, and repeat cheers from one user coalesce for 6s.
 - **Milestones** — HUD lifetime totals vs dock targets. Scene sources don't poll. A 401 on subs while follows still works is read as a missing scope, not an expired token. Away-scene `goalFollows` / `goalSubs` / `goalMessages` stay session gains.
 - **Scene** — canvas starfield in `engine/scene.ts`, mounted by `SceneLayer` via a ref. Pauses when OBS reports the source hidden; showing it re-arms the mode, which makes hide/show a one-click reset. `mount()` calls `setVisible(true)` so a fresh load and a re-show take the same path.

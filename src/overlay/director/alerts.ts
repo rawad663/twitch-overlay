@@ -13,6 +13,12 @@ export type AlertSinks = {
  * Turns Twitch events into banners. The merging rules here exist because
  * Twitch's raw event stream is much noisier than a viewer wants to watch.
  */
+/** `msg-param-sub-plan` is "Prime", "1000", "2000" or "3000". */
+export function planOf(raw?: string | number): 1 | 2 | 3 {
+  const p = String(raw ?? "");
+  return p === "3000" ? 3 : p === "2000" ? 2 : 1;
+}
+
 export class Alerts {
   /**
    * Twitch sends submysterygift AND an individual subgift per recipient.
@@ -54,24 +60,28 @@ export class Alerts {
     this.director.push("welcome", WHO.welcome!, phrase("welcome", { u: user }));
   }
 
-  sub(user: string, months?: string | number) {
+  sub(user: string, months?: string | number, plan?: string | number) {
     this.sinks.note("sub", user);
     const m = parseInt(String(months ?? ""), 10) || 0;
+    const extra = { plan: planOf(plan) };
     // resubs are already in the lifetime total — bumping would overshoot until the next poll
     if (m <= 1) this.sinks.bump("subs", 1);
-    if (m > 1) this.director.push("sub", WHO.resub!, phrase("resub", { u: user, n: m }));
-    else this.director.push("sub", WHO.sub!, phrase("sub", { u: user }));
+    if (m > 1) this.director.push("sub", WHO.resub!, phrase("resub", { u: user, n: m }), extra);
+    else this.director.push("sub", WHO.sub!, phrase("sub", { u: user }), extra);
   }
 
-  massGift(user: string, count?: string | number) {
+  massGift(user: string, count?: string | number, plan?: string | number) {
     this.sinks.note("massgift", user);
     const n = parseInt(String(count ?? ""), 10) || 1;
     this.sinks.bump("subs", n);
     this.giftBomb.set(user, { left: n, until: Date.now() + 15000 });
-    this.director.push("massgift", WHO.massgift!, phrase("massgift", { u: user, n }));
+    this.director.push("massgift", WHO.massgift!, phrase("massgift", { u: user, n }), {
+      amount: n,
+      plan: planOf(plan),
+    });
   }
 
-  gift(user: string, recipient?: string) {
+  gift(user: string, recipient?: string, plan?: string | number) {
     const bomb = this.giftBomb.get(user);
     if (bomb && bomb.left > 0 && Date.now() < bomb.until) {
       bomb.left--; // part of a bomb we already announced
@@ -83,13 +93,14 @@ export class Alerts {
       "gift",
       WHO.gift!,
       phrase("gift", { u: user, r: recipient || "someone" }),
+      { plan: planOf(plan) },
     );
   }
 
   raid(user: string, viewers?: string | number) {
     this.sinks.note("raid", user);
     const n = parseInt(String(viewers ?? ""), 10) || 0;
-    this.director.push("raid", WHO.raid!, phrase("raid", { u: user, n }));
+    this.director.push("raid", WHO.raid!, phrase("raid", { u: user, n }), { amount: n });
   }
 
   cheer(user: string, bits?: string | number) {
@@ -107,6 +118,7 @@ export class Alerts {
       if (this.director.pending(big ? "bigcheer" : "cheer") === recent.evt) {
         recent.evt.who = big ? WHO.bigcheer! : WHO.cheer!;
         recent.evt.html = phrase(big ? "bigcheer" : "cheer", { u: user, n: t });
+        recent.evt.amount = t;
         this.director.touch(recent.evt);
         return;
       }
@@ -117,6 +129,7 @@ export class Alerts {
       big ? "bigcheer" : "cheer",
       big ? WHO.bigcheer! : WHO.cheer!,
       phrase(big ? "bigcheer" : "cheer", { u: user, n }),
+      { amount: n },
     );
     this.cheerLog.set(user, { at: now, total: n, evt });
   }

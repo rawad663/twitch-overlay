@@ -181,7 +181,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const afkReasonRef = useRef(settings.afkReason);
   afkReasonRef.current = settings.afkReason;
 
-  const [director] = useState(() => new Director((n) => sound.play(n)));
+  const [director] = useState(() => new Director((cue) => sound.play(cue)));
   const [balloons] = useState(() => new BalloonField());
 
   useEffect(() => {
@@ -363,8 +363,14 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
           return alerts.gift(u, "someone_else");
         case "massgift":
           return alerts.massGift(u, 20);
+        case "sub2":
+          return alerts.sub(u, 1, "2000");
+        case "sub3":
+          return alerts.sub(u, 1, "3000");
         case "raid":
-          return alerts.raid(u, 137);
+          return alerts.raid(u, 30);
+        case "bigraid":
+          return alerts.raid(u, 500);
         case "cheer":
           return alerts.cheer(u, 250);
         case "bigcheer":
@@ -461,9 +467,9 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       balloons: (glyphs: BalloonGlyph[]) => balloons.spawn(glyphs),
       alerts: {
         welcome: (u: string) => alerts.welcome(u),
-        sub: (u: string, m?: string | number) => alerts.sub(u, m),
-        gift: (u: string, r?: string) => alerts.gift(u, r),
-        massGift: (u: string, c?: string | number) => alerts.massGift(u, c),
+        sub: (u: string, m?: string | number, p?: string) => alerts.sub(u, m, p),
+        gift: (u: string, r?: string, p?: string) => alerts.gift(u, r, p),
+        massGift: (u: string, c?: string | number, p?: string) => alerts.massGift(u, c, p),
         raid: (u: string, v?: string | number) => alerts.raid(u, v),
         cheer: (u: string, b?: string | number) => alerts.cheer(u, b),
       },
