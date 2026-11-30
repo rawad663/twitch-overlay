@@ -36,7 +36,15 @@ export const HUD_LANES = {
   goals: [520, 100, 520, 50] as Rect,
   rail: [26, 132, 56, 680] as Rect,
   notice: [26, 96, 174, 16] as Rect,
-  banner: [470, 620, 560, 202] as Rect,
+  banner: [680, 410, 560, 202] as Rect,
+  /** Top right, between PoE2's boss life bar (ends ~x1150) and the corner
+   *  minimap (starts ~x1640). It does sit over the inventory panel when that
+   *  is open; Rawad chose the spot knowing that (2026-11-19). */
+  lab: [1252, 18, 376, 170] as Rect,
+  /** Support card's DEFAULT spot: just left of the gameplay camera
+   *  (x≈937–1529, y≈743–1080) with its bottom on the flask bar. The dock can
+   *  move it (x/y saved in the card library); only the size is fixed. */
+  support: [601, 704, 320, 176] as Rect,
 } as const;
 
 /**
@@ -88,10 +96,17 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
 }
 
 /**
- * Picture-in-picture card, centred on the moon. 640×360 so a 16:9 clip sits
- * inside the moon's glow without covering the title stack, camera, or HUD.
+ * Picture-in-picture card. On the away scene and chill it is centred on the
+ * moon: 640×360 so a 16:9 clip sits inside the moon's glow without covering
+ * the title stack, camera, or HUD.
+ *
+ * On the HUD it hangs under the lab card, from the card's left edge to 24px
+ * off the stage's right edge, at 16:9. The top leaves room for the title chip,
+ * which sits ABOVE the frame. It covers the minimap and inventory while a clip
+ * plays; Rawad chose the spot knowing that (2026-11-25).
  */
 export const CLIP_PIP = {
+  hud: [1252, 252, 644, 362] as Rect,
   away: [1040, 220, 640, 360] as Rect,
   chill: [1100, 180, 640, 360] as Rect,
 } as const;
@@ -123,7 +138,16 @@ export function cameraCircle(camera: readonly [number, number, number, number]) 
  */
 export function keepOut(chill: boolean, banner: Rect | null = null): readonly Rect[] {
   if (chill) return [...chillZones(banner).map((z) => z.rect), CLIP_PIP.chill];
-  const lanes = [HUD_LANES.strip, HUD_LANES.goals, HUD_LANES.rail, HUD_LANES.notice, HUD_LANES.banner, CLIP_PIP.away];
+  const lanes = [
+    HUD_LANES.strip,
+    HUD_LANES.goals,
+    HUD_LANES.rail,
+    HUD_LANES.notice,
+    HUD_LANES.banner,
+    HUD_LANES.lab,
+    HUD_LANES.support,
+    CLIP_PIP.away,
+  ];
   return banner ? [...lanes, banner] : lanes;
 }
 

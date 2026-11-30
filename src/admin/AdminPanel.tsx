@@ -17,7 +17,11 @@ import { Alerts } from "./components/Alerts";
 import { SoundGoals } from "./components/SoundGoals";
 import { Milestones } from "./components/Milestones";
 import { Diagnostics } from "./components/Diagnostics";
+import { Lab } from "./components/Lab";
+import { mergeSettings } from "@/config/settings";
 import { Clips } from "./components/Clips";
+import { Cards } from "./components/Cards";
+import { CommandTester } from "./components/CommandTester";
 
 export function AdminPanel() {
   // no role — the panel must never ack, or delivery confirmation is a lie
@@ -115,6 +119,8 @@ export function AdminPanel() {
           disabled={!connected}
         />
 
+        <Lab key={`${settings.labDate}:${settings.labSummary}:${settings.labTitle}:${settings.labKind}`} settings={settings} disabled={!connected} notice={live?.labNotice} save={(p) => { setSettings(cur => mergeSettings(cur, p)); send("settings", p, "Lab saved"); }} />
+
         <Tallies
           defs={settings.tallyDefs}
           counts={live?.tally}
@@ -136,10 +142,15 @@ export function AdminPanel() {
           onEnabled={(clipsEnabled) => patch({ clipsEnabled })}
           plays={live?.clipPlays}
           clip={live?.clip}
+          hudSignedIn={live?.role === "hud" && live.token}
           bus={bus}
           send={send}
           disabled={!connected}
         />
+
+        <Cards card={live?.card} bus={bus} send={send} disabled={!connected} />
+
+        <CommandTester bus={bus} disabled={!connected} tallyDefs={settings.tallyDefs} />
 
         <Alerts
           onTest={(kind: AlertKind) => send("alert.test", { kind }, `Test ${kind}`)}

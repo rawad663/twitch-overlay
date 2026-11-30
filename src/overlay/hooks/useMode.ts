@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { CONFIG } from "@/config/config";
 import { bannerOverride, type Rect } from "@/design/stage";
+import { parseLayer, parseTrigger, type TrailerLayerParams, type TrailerTrigger } from "../trailer/trailer";
 
 export type OverlayMode = "hud" | "afk" | "brb" | "soon" | "scene" | "chill";
 
@@ -22,6 +23,10 @@ export type OverlayParams = {
   minutes: number | null;
   /** `?banner=x,y[,w]` — null leaves the alert banner in its normal lane */
   banner: Rect | null;
+  /** `?trailer=<scene>` on the starting-soon source: cut to that OBS scene when the countdown reaches the trailer's length. */
+  trailer: TrailerTrigger | null;
+  /** `?mode=trailer`: the transparent layer over the trailer video, instead of any overlay. */
+  trailerLayer: TrailerLayerParams | null;
 };
 
 const SCENE_MODES = new Set(["afk", "brb", "soon", "scene", "chill"]);
@@ -49,13 +54,15 @@ export function parseParams(search: string, inOBS: boolean): OverlayParams {
     // Outside OBS, show a backdrop and fake traffic so it can be previewed.
     demo: qs.get("demo") === "1" || (!inOBS && qs.get("live") !== "1"),
     inOBS,
-    // Secrets never live in the repo — the token rides in the OBS source URL.
+    // Legacy URL credentials remain a fallback until the OBS dock saves a token.
     token: qs.get("token") ?? "",
     clientId: qs.get("client_id") ?? CONFIG.clientId,
     muted: qs.get("mute") === "1",
     volume,
     minutes: min !== null && !Number.isNaN(min) ? Math.max(1, Math.min(180, min)) : null,
     banner: bannerOverride(qs.get("banner"), mode === "chill"),
+    trailer: mode === "soon" ? parseTrigger(qs) : null,
+    trailerLayer: parseLayer(qs),
   };
 }
 

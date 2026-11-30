@@ -21,7 +21,7 @@ src/
     chat/               irc.ts · parse.ts · handle.ts · emotes.ts
     twitch/             helix.ts · eventsub.ts · milestones.ts
     clips/              library.ts · select.ts · useClips.ts
-    audio/sound.ts      Web Audio synthesis, no files
+    audio/              cues.ts (what each alert sounds like, pure) · sound.ts (Web Audio synthesis, no files)
     hooks/ components/  OverlayApp.tsx wires it all together
   admin/                hooks/ + components/, AdminPanel.tsx
 scripts/                verify · compare · diff-shots (Playwright)
@@ -29,9 +29,9 @@ scripts/                verify · compare · diff-shots (Playwright)
 
 ## Hard rules
 
-- **The Bus lives in `src/bus/` and only there.** It used to be duplicated by hand between two files; that is what the module exists to prevent. `BUS_KEY`, the channel name, `v: 1`, the id format, the 500ms poll and the 200→100 `seen` ring are the wire contract. Bump `BUILD` (currently `"bus-2"`) only when that contract actually changes.
+- **The Bus lives in `src/bus/` and only there.** It used to be duplicated by hand between two files; that is what the module exists to prevent. `BUS_KEY`, the channel name, `v: 1`, the id format, the 500ms poll and the 200→100 `seen` ring are the wire contract. Bump `BUILD` (currently `"bus-6"`) only when that contract actually changes.
 - **The panel must not set `Bus.role`.** Sources set it and auto-ack; if the panel set one it would ack itself and delivery confirmation would be a lie.
-- **Never put tokens or secrets in the repo.** The token is a URL query on the OBS source (`?token=` + `?client_id=`). `CONFIG.clientId` is the public app id only. Scopes: `moderator:read:followers` (follow alerts), `channel:read:subscriptions` (sub milestone). Follower totals work with any valid token.
+- **Never put tokens or secrets in the repo or control-bus messages.** The OBS dock validates and saves the token + public client ID in shared local storage via `src/bus/credentials.ts`. Sources subscribe through `useCredentialsSnapshot`; saved credentials override legacy URL queries (`?token=` + `?client_id=`). Removing credentials stores an empty pair to disable legacy URL tokens too. `CONFIG.clientId` is the public app id only. Scopes: `moderator:read:followers` (follow alerts), `channel:read:subscriptions` (sub milestone). Follower totals work with any valid token.
 - **Ember is gains only** — subs, gifts, raids, big cheers, completed goals. Follows stay violet. Reach it through `--accent-gain`, never `--ember` directly. `vibe.test.ts` enforces it for the mood palettes.
 - **React never renders per frame.** The scene engine owns its own rAF loop and all particle state; it emits a status snapshot at ≤4Hz for the headline. Balloons are their own rAF canvas over the stage, not drawn in the starfield. Anything at 60fps belongs in `engine/`, not in a hook.
 - `basePath` is `/twitch-overlay` — this is a project Pages site and Next's asset URLs are absolute.
@@ -42,7 +42,7 @@ scripts/                verify · compare · diff-shots (Playwright)
 
 ```
 Twitch IRC (justinfan*, tags+commands) ──► parse() ──► handle() ──► HUD / Scene
-EventSub channel.follow (optional token) ──► Alerts.follow()
+One EventSub channel.follow owner (Web Lock) ──► bus follow.sync + storage journal ──► Alerts.follow() on every source
 Helix followers + subscriptions poll 60s ──► Milestones (HUD only)
 admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay sources
 ```
@@ -51,12 +51,27 @@ admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay 
 - **IRC** reconnects every 4s. Follows are the one event it will not send; without a token that block no-ops.
 - **`handle()`** takes a `ChatDeps` object rather than importing modules. That is deliberate: the single-file version had `Moon → Director → Milestones → Moon` forward references that would be a circular import here. **The mod gate ordering is load-bearing** — `!fate`, `!fatepoe`, `!wave`, `!heart`, `!moon`, `!clip`, `!1`, `!2` sit *above* `if (!m.mod) return`.
 - **Director** — one serial banner queue. Priority raid 50 > massgift 45 > sub/gift 40 > bigcheer 35 > cheer 20 > follow 15 > welcome 12 > system 10, FIFO within a tier. Over `queueCap` the lowest is shed, except sub/gift/massgift/raid which are never shed. React subscribes to the current banner only; the `key` on the banner element restarts the unfurl animation (the old code forced a reflow).
+- **Sound** — a ladder: every rung is longer *and* louder than the one below. cheer < big cheer < sub < tier 2 < tier 3 < mass gift / raid < big raid. `cueFor()` places an alert on it from `amount` (bits, gifted count, raid viewers) and `plan` (`msg-param-sub-plan`); `compose()` writes the notes; `sound.ts` only renders them. `cues.test.ts` enforces the order and that no sound outlives its own banner. The follow chime is a cue too but not a rung — one fixed level, below any sub; welcomes and system notices are silent. The output ceiling is a tanh shaper, not a compressor — makeup gain would flatten the ladder.
 - **Alerts** — merges Twitch's noise: queued follows collapse into one banner, a `submysterygift` suppresses its per-recipient `subgift`s for 15s, and repeat cheers from one user coalesce for 6s.
 - **Milestones** — HUD lifetime totals vs dock targets. Scene sources don't poll. A 401 on subs while follows still works is read as a missing scope, not an expired token. Away-scene `goalFollows` / `goalSubs` / `goalMessages` stay session gains.
 - **Scene** — canvas starfield in `engine/scene.ts`, mounted by `SceneLayer` via a ref. Pauses when OBS reports the source hidden; showing it re-arms the mode, which makes hide/show a one-click reset. `mount()` calls `setVisible(true)` so a fresh load and a re-show take the same path.
 - **Chill** (`?mode=chill`) — a scene, so it inherits the no-Helix / no-milestones / `role: "scene"` gates for free. Differences: no HUD is layered, so the banner comes *back* (repositioned right) and the root goes transparent — the canvas paints the backdrop and clears a hole for the camera behind it. `state` is `"chill"`, and `brb/soon/afk/back` no-op so an away command can't half-render a countdown over the camera.
 - **Vibe** — chill-only ambience. Intensity from the shared `beats` array; mood from a keyword tally that decays on a 2s timer and eases per frame. Counts words and discards them — chat text never reaches the canvas.
 - **Demo** — `!window.obsstudio && ?live !== 1`, or `?demo=1`. Fake traffic, no IRC.
+
+### Starting-soon trailer
+
+`src/overlay/trailer/`. The trailer is a local video in an OBS Media Source on its own scene; the page is HTTPS and can neither read a local file nor ship one. `trailer.ts` is pure (URL parsing, the crossing test, the m:ss label) and tested.
+
+- **Trigger** — `?mode=soon&trailer=<scene>`: `OverlayApp` samples `scene.until` every 100ms and calls `obsstudio.setCurrentScene` on the one tick the countdown crosses `lead` (120s). A countdown that starts at or under the lead never fires. `setCurrentScene` only exists when the source's Page permissions are "Advanced access to OBS".
+- **Layer** — `?mode=trailer` renders `TrailerLayer` *instead of* `OverlayApp` (routed in `Overlay.tsx`): no chat, no bus, no scene engine, transparent root. It keeps its own clock from the moment OBS shows it, because the scene cut that shows it also restarts the video, so no state crosses from the starting-soon source. Tonight's card reads the lab from saved settings (`rawad-settings`) and follows `labActive`, the same date rule as the HUD lab card.
+- The card uses the trailer video's palette and Montserrat (`preload: false`), not the overlay tokens: it replaces the video's end card. Its yellow is not ember.
+
+### Support cards
+
+`src/overlay/cards/` — a rotating 320×176 card on the HUD that asks for subs. The dock owns the library (`rawad-cards`) and sends it whole as `cards`; `card.show` forces one card up for a full turn, `card.next` skips. `rotation.ts` is pure: a card shows when every condition it sets holds (lab kind, weekdays, date range, Eastern). Lab nights come from the dock's lab for today, else the standing schedule (play Mon/Thu, dev Wed).
+
+Images are references, never inline data: `lib:<name>` (shipped in `public/cards/`; the repo is public, so only art Rawad owns goes there), `up:<id>` (dock uploads, shrunk to 480px WebP and kept in **IndexedDB** `rawad-cards`, not localStorage, which they would fill), `twitch:sub:<version>` (the channel's sub badges from Helix `chat/badges`, no scope), or an `https://` URL. `validImageSrc` drops anything else. Uploads exist only in the OBS profile, so the dock has a copy/restore backup. No ember on the card: asking for a sub is not a gain.
 
 ### The `beats` array
 
@@ -71,18 +86,30 @@ The moon's timestamp array is the one piece of shared mutable state. `useMoon` t
 | `rawad-tally` | HUD | `{ [key]: count }` |
 | `rawad-settings` | overlay, on panel `settings` | Volume, mute, away goals, milestone targets, `tallyDefs`, `clipsEnabled` |
 | `rawad-clientid` | OAuth helper + dock | Remembered public client id |
+| `rawad-twitch-auth` | dock after Twitch validation | Local-only `{ token, clientId }`; never send in bus messages, diagnostics, or settings; empty pair disables auth |
 | `rawad-clips` | dock (sources persist a copy) | Clip rotation library |
 | `rawad-clip-plays` | overlay | `{ [slug]: { count, lastAt } }` |
+| `rawad-clip-limits` | whichever source wins a clip claim | `{ lastAt, hour[] }` — the 2-minute and hourly clip limits, shared so a HUD clip also holds the away scene |
+| `rawad-claims` | `src/overlay/claim.ts` | Last 60 claimed ids (`clip:<msg id>`, `cd:<msg id>`) so one chat line acts once across sources |
+| `rawad-cooldown-replies` | `LabChat.cooldownReply` | `{ "cmd:login": at }` — one cooldown reply per viewer per command per minute |
+| `rawad-cards` | dock (sources persist a copy) | Support card library: `{ v, on, paused, seconds, x, y, cards }` |
+| `rawad-follows-{channel}` | shared follow owner | Status and 30-second / 200-event journal; no tokens |
 
 Every access goes through `src/bus/storage.ts` — OBS can block storage outright and a throw must never take a render down.
 
 ### Bus types
 
-Panel → sources: `away.brb|soon|afk|back|reset`, `tally.bump|set`, `poll.open|close`, `alert.test`, `oracle.say|fate`, `settings`, `clips`, `clip.play|stop|resolve`, `ping`.
+Panel → sources: `away.brb|soon|afk|back|reset`, `tally.bump|set`, `poll.open|close`, `alert.test`, `oracle.say|fate`, `settings`, `clips`, `clip.play|stop|resolve`, `cards`, `card.show|next`, `chat.test` `{ text, user, mod }`, `ping`.
 
-Sources → panel: `hello` (2s heartbeat, plus HUD-only `totals` and `clip` / `clipPlays`), `ack` `{ forId, forType, role }`, `clip.meta`.
+Sources → panel: `hello` (2s heartbeat, plus HUD-only `totals`, `card`, and `clip` / `clipPlays`), `ack` `{ forId, forType, role }`, `clip.meta`, `chat.result` `{ forId, role, view, visible, outcome }`. Every `hello` also carries `visible` / `visibleKnown`: OBS only reports visibility on a *change*, so the HUD yields clips only to a scene source OBS has actually confirmed on air.
+
+Source → sources: `follow.sync` carries the shared listener status and recent follow events. No auto-ack for this heartbeat. `hello` also carries `followNotice` and `twitchNotice` for admin-only diagnostics. `src/bus/follows.ts` owns cross-source coordination; only the Web Lock holder starts EventSub, and it closes the socket before releasing ownership. Missing lock support fails visibly in the dock instead of creating duplicate sockets.
 
 Every source receives every command on purpose (HUD banner + scene shooting star stay in step). Inapplicable handlers no-op.
+
+**Anything that must happen once is claimed** (`claimOnce` in `src/overlay/claim.ts`: Web Lock + an id ring) on the Twitch message id, or the bus message id for dock buttons. A clip and a cooldown reply both go through it. A source that might be on air but can't prove it (`visibleKnown` false) waits 400ms before claiming, so the one actually on screen wins.
+
+**`handle()` returns a `CommandOutcome`** for every `!command` (null for plain chat). The dock tester (`chat.test`) shows them per source, and an outcome with `leftMs` is a timer the viewer is told about in chat. Keep new gates returning a reason, never a bare `return`. A new command also gets a row in `src/config/commands.ts` (the dock's list); `commands.test.ts` fails if a row's *who* disagrees with handle().
 
 **The `settings` message is deliberately partial.** The panel has no UI for `brbMinutes` / `fullMoonMessages` / `bigCheer`, and `mergeSettings` only takes keys that are present and correctly typed, so those survive. Sending a full object would clobber them — there's a test.
 
@@ -94,7 +121,7 @@ Tokens in `src/design/tokens.css`: `--violet #7A2FF2`, `--deep #3D0F8A`, `--rune
 
 HUD must stay out of PoE's UI; the away scene must stay out of the HUD's lanes (it is layered underneath in OBS):
 
-- strip `x520 y16 520×76` · goals `x520 y100 520×50` · rail `x26 y132 56×680` · notice `x26 y96` · banner `x470 y620 560×202` · clip pip `x1040 y220 640×360` (over the moon; scene sources only)
+- strip `x520 y16 520×76` · goals `x520 y100 520×50` · rail `x26 y132 56×680` · notice `x26 y96` · banner `x680 y410 560×202` (centred on the stage, poll on top, banner from y480; moved from bottom-left 2026-11-23 so it never meets the support card and camera) · lab card `x1252 y18 376×170` (lab date only; sits over the inventory panel when open, by choice) · support card `x601 y704 320×176` (default only, left of the gameplay camera at about x937–1529 y743–1080; the dock moves it) · HUD clip pip `x1252 y252 644×362` (under the lab card to 24px off the right edge; covers the minimap, by choice 2026-11-25; stands down while an away state is up) · away clip pip `x1040 y220 640×360` (over the moon)
 
 Chill has no HUD over it, so it uses its own set (`CONFIG.camera` drives the first):
 
