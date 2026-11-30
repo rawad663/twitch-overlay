@@ -24,6 +24,8 @@ function deps(): ChatDeps {
     poll: { open: vi.fn(), close: vi.fn(), isOpen: () => true, vote: vi.fn() },
     firstMessage: () => false,
     cooldown: () => 0,
+    cooldownLeft: () => 0,
+    loot: vi.fn(() => ({ rarity: "normal" as const, name: "Rusted Sword" })),
     moonHeadroom: () => 9,
     clip: () => ok("clip"),
     lab: () => ok("lab"),

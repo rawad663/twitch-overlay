@@ -96,6 +96,8 @@ Two HUD sources with different `banner=` values are two HUD copies, each with it
 |---|---|
 | `!fate` | Real-life oracle roll (per-viewer cooldown) |
 | `!fatepoe` | Path of Exile oracle roll (shares the !fate cooldown) |
+| `!balloons [theme]` | Floats a random set of emoji up the screen. Themes: `party`, `cozy`, `spooky`, `food`, `loot`, `hype`, `love`, `animals` (a prefix like `!balloons spo` works); anything else is random. 60s per viewer, 10s between any two |
+| `!loot` | **HUD only** — drops a joke PoE-style item label with the viewer's name in the open ground left of the banner. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
 | `!1` / `!2` | Vote in an open poll |
 | `!wave` | **Chill only** — comet across the sky with your name |
 | `!heart` | **Chill only** — bloom your own star |
@@ -132,6 +134,8 @@ When a command is held by a cooldown, the viewer gets a reply in chat under thei
 | `!so <channel>` | Rawad — plays on the HUD | plays over the moon | plays over the moon |
 | `!lab` | replies in chat from whichever source is open | ← same | ← same |
 | `!fate` / `!fatepoe` | banner | via the HUD layered on top | banner |
+| `!balloons` | emoji float up | via the HUD layered on top | emoji float up |
+| `!loot` | item label | via the HUD layered on top | — |
 | `!wave` / `!heart` / `!moon` | — | — | yes |
 | `!1` / `!2`, `!poll`, tallies | shown on the HUD | via the HUD | — |
 | `!brb` / `!soon` / `!afk` / `!back` | hands clips over | switches the scene | ignored |

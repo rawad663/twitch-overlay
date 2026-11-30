@@ -35,6 +35,7 @@ export function Zones({
     zones.push({ label: "support card (default)", rect: HUD_LANES.support });
     zones.push({ label: "clip pip", rect: CLIP_PIP.hud });
   }
+  if (!scene) zones.push({ label: "!loot drops", rect: HUD_LANES.loot });
   return (
     <>
       {zones.map((z) => (

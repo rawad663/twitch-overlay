@@ -74,6 +74,21 @@ export const CONFIG = {
   /** particle lifetime in frames (~60fps, so 130–190 ≈ 2–3s) */
   balloonMinLife: 130,
   balloonMaxLife: 190,
+  /** seconds one viewer waits between !balloons bursts */
+  balloonsCooldown: 60,
+  /** seconds between ANY two !balloons, so a whole chat can't carpet the game */
+  balloonsChatCooldown: 10,
+  /** glyphs in one !balloons burst (capped by balloonPerMessage) */
+  balloonsBurst: 7,
+  /** seconds one viewer waits between !loot drops */
+  lootCooldown: 90,
+  /** seconds between any two !loot drops */
+  lootChatCooldown: 4,
+  /** labels on screen at once; a new drop pushes the oldest out early */
+  lootMax: 3,
+  /** how long a drop label stays, in seconds (a mirror lingers longer) */
+  lootSeconds: 6,
+  lootMirrorSeconds: 10,
   /** how long the full command list leads before collapsing to one line */
   guideSeconds: 15,
 

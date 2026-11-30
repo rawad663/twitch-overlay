@@ -45,6 +45,11 @@ export const HUD_LANES = {
    *  (x≈937–1529, y≈743–1080) with its bottom on the flask bar. The dock can
    *  move it (x/y saved in the card library); only the size is fixed. */
   support: [601, 704, 320, 176] as Rect,
+  /** Where `!loot` labels land: open ground left of the banner, under the
+   *  rail's notice and above the life globe. Over gameplay on purpose — a drop
+   *  label is meant to look like it fell there — but clear of every lane above
+   *  and of PoE's own UI. */
+  loot: [130, 190, 520, 480] as Rect,
 } as const;
 
 /**

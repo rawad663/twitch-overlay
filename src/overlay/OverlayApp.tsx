@@ -59,6 +59,8 @@ import { Oracle } from "./components/Oracle";
 import { Zones } from "./components/Zones";
 import { SceneLayer } from "./components/SceneLayer";
 import { BalloonLayer } from "./components/BalloonLayer";
+import { LootLayer } from "./components/LootLayer";
+import { useLoot } from "./hooks/useLoot";
 import { ClipPlayer } from "./components/ClipPlayer";
 import { OAuthHelper } from "./components/OAuthHelper";
 import { useClips } from "./clips/useClips";
@@ -108,7 +110,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
 
   const poll = usePoll();
   const tallies = useTallies(settings.tallyDefs);
-  const { cooldown } = useCooldowns();
+  const { cooldown, cooldownLeft } = useCooldowns();
+  const loot = useLoot();
   const [sceneVisible, setSceneVisible] = useState(true);
   // true once OBS has actually reported visibility (see HelloPayload.visibleKnown)
   const [visKnown, setVisKnown] = useState(false);
@@ -512,6 +515,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         return first;
       },
       cooldown,
+      cooldownLeft,
+      loot: loot.drop,
       moonHeadroom: () =>
         Math.max(0, CONFIG.fullMoonMessages - moon.beats.current.length - 1),
       clip: clips.request,
@@ -528,7 +533,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       },
       shoutout: (login: string, msgId: string) => shoutout(login, msgId),
     }),
-    [shoutout, chill, where, ping, ledger, scheduleSave, alerts, fate, fatePoe, say, testAlert, tallies, poll, cooldown, moon, clips.request, balloons],
+    [shoutout, chill, where, ping, ledger, scheduleSave, alerts, fate, fatePoe, say, testAlert, tallies, poll, cooldown, cooldownLeft, loot.drop, moon, clips.request, balloons],
   );
 
   /** A viewer whose command is held by a timer hears so in chat, threaded under their message. */
@@ -826,6 +831,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
             <Strip moon={moon} defs={settings.tallyDefs} counts={tallies.counts} hit={tallies.hit} />
             <Goals totals={totals} settings={settings} suppressed={bannerActive || pollOn} />
             <Poll poll={poll.poll} />
+            <LootLayer drops={loot.drops} />
             <SupportCard
               card={cards.card}
               urls={cardUrls}

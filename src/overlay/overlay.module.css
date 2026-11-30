@@ -690,6 +690,124 @@
   pointer-events: none;
   z-index: 8; /* above sky/HUD, below OAuth helper z-index 9999 */
 }
+
+/* ── !loot ground labels ──
+   Path of Exile's own rarity colours, local to these labels: the joke only
+   lands if it reads as a real drop. The unique brown is the game's, not
+   --ember — a viewer's joke drop is not a gain. */
+.loot {
+  --loot-text: #c8c8c8;
+  --loot-edge: rgba(200, 200, 200, 0.55);
+  position: absolute;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  z-index: 7; /* under the balloons, over the HUD lanes it never touches */
+  animation: lootLife var(--loot-ms, 6000ms) linear forwards;
+}
+.loot_currency {
+  --loot-text: #aa9e82;
+  --loot-edge: rgba(170, 158, 130, 0.7);
+}
+.loot_magic {
+  --loot-text: #8888ff;
+  --loot-edge: rgba(136, 136, 255, 0.7);
+}
+.loot_rare {
+  --loot-text: #ffff77;
+  --loot-edge: rgba(255, 255, 119, 0.7);
+}
+.loot_unique {
+  --loot-text: #af6025;
+  --loot-edge: #af6025;
+}
+.loot_mirror {
+  --loot-text: var(--cream);
+  --loot-edge: var(--cream);
+}
+.lootPlate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 300px;
+  padding: 3px 12px 4px;
+  background: rgba(0, 0, 0, 0.82);
+  border: 1px solid var(--loot-edge);
+  color: var(--loot-text);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+  animation: lootDrop 0.55s var(--ease) both;
+}
+.loot_mirror .lootPlate {
+  box-shadow: 0 0 22px rgba(243, 238, 228, 0.55), var(--glow);
+}
+.lootName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 276px;
+}
+.lootBase {
+  font-size: 15px;
+  opacity: 0.85;
+}
+.lootWho {
+  margin-top: 3px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--dim);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+.lootBeam {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 18px;
+  height: 160px;
+  transform: translateX(-50%);
+  background: linear-gradient(to top, rgba(243, 238, 228, 0.75), rgba(169, 123, 255, 0.25) 60%, transparent);
+  filter: blur(3px);
+  animation: lootBeam 1.6s ease-in-out infinite alternate;
+}
+@keyframes lootDrop {
+  0% {
+    transform: translateY(-26px) scale(0.92);
+    opacity: 0;
+  }
+  70% {
+    transform: translateY(3px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes lootLife {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes lootBeam {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .layer {
   position: absolute;
   inset: 0;

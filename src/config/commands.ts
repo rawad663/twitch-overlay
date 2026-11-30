@@ -39,6 +39,20 @@ export const COMMANDS: CommandInfo[] = [
     where: "HUD and lounge · shares the !fate cooldown",
   },
   {
+    usage: "!balloons [theme]",
+    test: "!balloons",
+    who: "anyone",
+    what: "Floats a random themed set of emoji (party, cozy, spooky, food, loot, hype, love, animals)",
+    where: `HUD and lounge · ${mins(CONFIG.balloonsCooldown)} per viewer, ${mins(CONFIG.balloonsChatCooldown)} between any two`,
+  },
+  {
+    usage: "!loot",
+    test: "!loot",
+    who: "anyone",
+    what: "Drops a joke PoE-style item label with their name — mostly junk, 1 in 200 a Mirror",
+    where: `HUD only · ${mins(CONFIG.lootCooldown)} per viewer, ${mins(CONFIG.lootChatCooldown)} between any two`,
+  },
+  {
     usage: "!lab",
     test: "!lab",
     who: "anyone",

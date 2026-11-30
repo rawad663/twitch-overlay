@@ -1,6 +1,8 @@
 import { CONFIG } from "@/config/config";
 import type { AlertKind, CommandOutcome, SourceView } from "@/bus/types";
 import { formatLeft } from "../claim";
+import { burst } from "../fun/bursts";
+import { describeLoot, type LootRoll } from "../fun/loot";
 import type { BalloonGlyph } from "./emotes";
 import type { ChatMessage, NoticeMessage, ParsedMessage } from "./parse";
 
@@ -61,6 +63,10 @@ export type ChatDeps = {
   firstMessage: (login: string) => boolean;
   /** per-viewer ledgers: 0 = allowed (and the cooldown starts), else ms left */
   cooldown: (name: string, login: string, seconds: number) => number;
+  /** the same ledgers, read without starting a cooldown */
+  cooldownLeft: (name: string, login: string, seconds: number) => number;
+  /** drop a joke item label on the HUD; returns what dropped */
+  loot: (user: string) => LootRoll;
   /** how much room is left before a full moon, so !moon can't complete one */
   moonHeadroom: () => number;
   /** play the least-shown clip; gates live in the hook, not here */
@@ -125,6 +131,20 @@ const waiting = (cmd: string, text: string, leftMs: number): CommandOutcome => (
   leftMs,
 });
 
+/**
+ * A viewer's own timer plus a chat-wide one (keyed "*", which no Twitch login
+ * can be). The viewer's timer is only read until the chat-wide one lets the
+ * command through, so being told "wait 6s" never costs them their full minute.
+ */
+function gate(deps: ChatDeps, name: string, login: string, own: number, shared: number) {
+  const mine = deps.cooldownLeft(name, login, own);
+  if (mine) return { left: mine, shared: false };
+  const all = deps.cooldown(name, "*", shared);
+  if (all) return { left: all, shared: true };
+  deps.cooldown(name, login, own);
+  return { left: 0, shared: false };
+}
+
 function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
   deps.ping();
   deps.star(m.login, m.user);
@@ -155,6 +175,23 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
     if (c === "fate") deps.fate(m.user);
     else deps.fatePoe(m.user);
     return ok(c, deps.where === "away" ? "rolled (banner shows on the HUD layered above)" : "rolled — banner queued");
+  }
+
+  if (c === "balloons" || c === "balloon" || c === "loot") {
+    const name = c === "loot" ? "loot" : "balloons";
+    // the away scene sits UNDER the HUD in OBS — drawing here too would double it
+    if (deps.where === "away") return ok(c, "shows on the HUD layered above");
+    // the lounge's left side is the camera circle; there's no "ground" to drop on
+    if (name === "loot" && deps.where !== "hud") return no(c, "over gameplay (HUD) only");
+    const g =
+      name === "loot"
+        ? gate(deps, name, m.login, CONFIG.lootCooldown, CONFIG.lootChatCooldown)
+        : gate(deps, name, m.login, CONFIG.balloonsCooldown, CONFIG.balloonsChatCooldown);
+    if (g.left) return waiting(c, g.shared ? "chat-wide cooldown" : `cooling down for ${m.user}`, g.left);
+    if (name === "loot") return ok(c, `dropped ${describeLoot(deps.loot(m.user))}`);
+    const b = burst(rest[0]);
+    deps.balloons(b.glyphs);
+    return ok(c, `${b.theme} balloons`);
   }
 
   if (c === "wave" || c === "heart" || c === "moon") {

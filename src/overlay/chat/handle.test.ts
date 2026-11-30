@@ -44,6 +44,8 @@ function makeDeps(over: Partial<ChatDeps> = {}): ChatDeps {
       return true;
     },
     cooldown: () => 0,
+    cooldownLeft: () => 0,
+    loot: vi.fn(() => ({ rarity: "normal" as const, name: "Rusted Sword" })),
     moonHeadroom: () => 99,
     clip: vi.fn(),
     lab: vi.fn(() => ({ cmd: "lab", ok: true, text: "replying in chat" })),
@@ -159,6 +161,90 @@ describe("handle — open to everyone", () => {
     handle(chat("!2"), d);
     expect(d.poll.vote).toHaveBeenNthCalledWith(1, "wick", "a");
     expect(d.poll.vote).toHaveBeenNthCalledWith(2, "wick", "b");
+  });
+});
+
+/** The real ledger's behaviour, so the two-gate ordering is actually exercised. */
+function ledger() {
+  const at = new Map<string, number>();
+  let now = 0;
+  const left = (n: string, l: string, s: number) => {
+    const last = at.get(`${n}:${l}`);
+    return last === undefined ? 0 : Math.max(0, s * 1000 - (now - last));
+  };
+  return {
+    advance: (ms: number) => void (now += ms),
+    cooldownLeft: left,
+    cooldown: (n: string, l: string, s: number) => {
+      const x = left(n, l, s);
+      if (!x) at.set(`${n}:${l}`, now);
+      return x;
+    },
+  };
+}
+
+describe("handle — !balloons and !loot", () => {
+  it("floats a themed burst for anyone on the HUD", () => {
+    const d = makeDeps();
+    const o = handle(chat("!balloons spooky"), d);
+    expect(o).toMatchObject({ ok: true, text: "spooky balloons" });
+    const glyphs = vi.mocked(d.balloons).mock.calls[0]![0];
+    expect(glyphs).toHaveLength(CONFIG.balloonsBurst);
+  });
+
+  it("takes !balloon as well", () => {
+    const d = makeDeps();
+    handle(chat("!balloon"), d);
+    expect(d.balloons).toHaveBeenCalledTimes(1);
+  });
+
+  it("floats in the lounge too", () => {
+    const d = makeDeps({ chill: true, where: "chill" });
+    handle(chat("!balloons"), d);
+    expect(d.balloons).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves both to the HUD on an away source, which sits under it", () => {
+    const d = makeDeps({ chill: false, where: "away" });
+    handle(chat("!balloons"), d);
+    handle(chat("!loot"), d);
+    expect(d.balloons).not.toHaveBeenCalled();
+    expect(d.loot).not.toHaveBeenCalled();
+  });
+
+  it("drops loot on the HUD only", () => {
+    const hud = makeDeps();
+    expect(handle(chat("!loot"), hud)).toMatchObject({ ok: true, text: "dropped normal: Rusted Sword" });
+    expect(hud.loot).toHaveBeenCalledWith("wick");
+
+    const lounge = makeDeps({ chill: true, where: "chill" });
+    expect(handle(chat("!loot"), lounge)).toMatchObject({ ok: false });
+    expect(lounge.loot).not.toHaveBeenCalled();
+  });
+
+  it("holds one viewer to their own cooldown", () => {
+    const l = ledger();
+    const d = makeDeps({ cooldown: l.cooldown, cooldownLeft: l.cooldownLeft });
+    handle(chat("!loot"), d);
+    l.advance(CONFIG.lootChatCooldown * 1000);
+    const o = handle(chat("!loot"), d);
+    expect(o).toMatchObject({ ok: false, leftMs: (CONFIG.lootCooldown - CONFIG.lootChatCooldown) * 1000 });
+    expect(d.loot).toHaveBeenCalledTimes(1);
+  });
+
+  it("a chat-wide hold does not cost the viewer their own cooldown", () => {
+    const l = ledger();
+    const d = makeDeps({ cooldown: l.cooldown, cooldownLeft: l.cooldownLeft });
+    handle(chat("!balloons", { login: "first" }), d);
+
+    const held = handle(chat("!balloons", { login: "second" }), d);
+    expect(held).toMatchObject({ ok: false, leftMs: CONFIG.balloonsChatCooldown * 1000 });
+    expect(held && "text" in held && held.text).toMatch(/^chat-wide cooldown/);
+
+    // once the shared window passes, "second" goes straight through
+    l.advance(CONFIG.balloonsChatCooldown * 1000);
+    expect(handle(chat("!balloons", { login: "second" }), d)).toMatchObject({ ok: true });
+    expect(d.balloons).toHaveBeenCalledTimes(2);
   });
 });
 

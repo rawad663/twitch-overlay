@@ -24,5 +24,11 @@ export function useCooldowns() {
     return 0;
   }, []);
 
-  return { cooldown };
+  /** ms left without starting anything — for checking one gate before another starts. */
+  const cooldownLeft = useCallback((name: string, login: string, seconds: number) => {
+    const last = logs.current.get(name)?.get(login) ?? 0;
+    return Math.max(0, seconds * 1000 - (Date.now() - last));
+  }, []);
+
+  return { cooldown, cooldownLeft };
 }
