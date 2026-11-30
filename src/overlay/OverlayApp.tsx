@@ -807,7 +807,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   return (
     <div className={rootClass}>
       <div className={s.stage} style={stageStyle}>
-        {guide && <Zones chill={chill} scene={scene} />}
+        {guide && <Zones chill={chill} scene={scene} support={params.support} />}
 
         {/* The HUD belongs to its own source. In scene mode it simply isn't
             mounted — the away scene is layered UNDER the HUD in OBS, so
@@ -823,8 +823,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
               card={cards.card}
               urls={cardUrls}
               seconds={cards.library.paused ? 0 : cards.library.seconds}
-              x={cards.library.x}
-              y={cards.library.y}
+              x={params.support?.x ?? cards.library.x}
+              y={params.support?.y ?? cards.library.y}
               show={cards.library.on}
               showKey={cards.showKey}
             />
