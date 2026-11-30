@@ -239,23 +239,33 @@ describe("handle — usernotices", () => {
 
   it("routes a resub with its month count", () => {
     const d = makeDeps();
-    handle(notice("msg-id=resub;display-name=Wick;msg-param-cumulative-months=14"), d);
-    expect(d.alerts.sub).toHaveBeenCalledWith("Wick", "14");
+    handle(
+      notice("msg-id=resub;display-name=Wick;msg-param-cumulative-months=14;msg-param-sub-plan=3000"),
+      d,
+    );
+    expect(d.alerts.sub).toHaveBeenCalledWith("Wick", "14", "3000");
   });
 
   it("routes a gift to its recipient", () => {
     const d = makeDeps();
     handle(
-      notice("msg-id=subgift;display-name=Gifter;msg-param-recipient-display-name=Lucky"),
+      notice(
+        "msg-id=subgift;display-name=Gifter;msg-param-recipient-display-name=Lucky;msg-param-sub-plan=2000",
+      ),
       d,
     );
-    expect(d.alerts.gift).toHaveBeenCalledWith("Gifter", "Lucky");
+    expect(d.alerts.gift).toHaveBeenCalledWith("Gifter", "Lucky", "2000");
   });
 
   it("routes a mass gift with its count", () => {
     const d = makeDeps();
-    handle(notice("msg-id=submysterygift;display-name=Big;msg-param-mass-gift-count=20"), d);
-    expect(d.alerts.massGift).toHaveBeenCalledWith("Big", "20");
+    handle(
+      notice(
+        "msg-id=submysterygift;display-name=Big;msg-param-mass-gift-count=20;msg-param-sub-plan=1000",
+      ),
+      d,
+    );
+    expect(d.alerts.massGift).toHaveBeenCalledWith("Big", "20", "1000");
   });
 
   it("routes a raid with its viewer count", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { CHILL_ZONES, CLIP_PIP, HUD_LANES, POE_ZONES, type Zone } from "@/design/stage";
+import { CLIP_PIP, HUD_LANES, POE_ZONES, chillZones, type Rect, type Zone } from "@/design/stage";
 import s from "../overlay.module.css";
 
 /**
@@ -11,14 +11,18 @@ import s from "../overlay.module.css";
 export function Zones({
   chill,
   scene,
+  banner,
   support,
 }: {
   chill: boolean;
   scene: boolean;
+  banner: Rect | null;
   /** `?support=x,y` on this source, if any */
   support: { x: number; y: number } | null;
 }) {
-  const zones: Zone[] = [...(chill ? CHILL_ZONES : POE_ZONES)];
+  const zones: Zone[] = [...(chill ? chillZones(banner) : POE_ZONES)];
+  // Banners come and go, so a moved one gets a box to aim the param with.
+  if (banner && !chill) zones.push({ label: "alert banner", rect: banner });
   if (scene) {
     zones.push({ label: "clip pip", rect: chill ? CLIP_PIP.chill : CLIP_PIP.away });
   } else if (support) {

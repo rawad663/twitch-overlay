@@ -188,6 +188,27 @@ async function main() {
     await page.close();
   }
 
+  /* ── ?banner= moves the alert banner ── */
+  for (const [name, query, want] of [
+    ["HUD", "?demo=1&guide=1&banner=1180,120,480", { x: 1180, y: 120, w: 480 }],
+    ["chill", "?mode=chill&demo=1&guide=1&banner=900,80", { x: 900, y: 80, w: 700 }],
+  ]) {
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(`banner-${name}: ${e.message}`));
+    await page.goto(url(query), { waitUntil: "networkidle" });
+    const at = (b) => b && Math.abs(b.x - want.x) < 2 && Math.abs(b.y - want.y) < 2 && Math.abs(b.width - want.w) < 2;
+    const say = (b) => (b ? `x${Math.round(b.x)} y${Math.round(b.y)} w${Math.round(b.width)}` : "missing");
+
+    const zone = await page.locator('[class*="zone"]', { hasText: "alert banner" }).boundingBox().catch(() => null);
+    check(`${name} ?banner= moves the guide box`, at(zone), say(zone));
+
+    // demo traffic fires its first burst of alerts at 4s
+    const banner = await page.waitForSelector('[class*="oracle"]', { state: "attached", timeout: 12000 }).catch(() => null);
+    const box = banner ? await banner.boundingBox() : null;
+    check(`${name} ?banner= moves the banner`, at(box), say(box));
+    await page.close();
+  }
+
   /* ── starting-soon trailer ── */
   {
     // the layer over the video: a countdown chip, then tonight's card on cue

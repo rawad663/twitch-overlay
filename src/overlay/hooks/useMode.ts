@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { CONFIG } from "@/config/config";
-import { supportOverride } from "@/design/stage";
+import { bannerOverride, supportOverride, type Rect } from "@/design/stage";
 import { parseLayer, parseTrigger, type TrailerLayerParams, type TrailerTrigger } from "../trailer/trailer";
 
 export type OverlayMode = "hud" | "afk" | "brb" | "soon" | "scene" | "chill";
@@ -21,6 +21,8 @@ export type OverlayParams = {
   /** null when ?volume= was absent, so saved settings still win */
   volume: number | null;
   minutes: number | null;
+  /** `?banner=x,y[,w]` — null leaves the alert banner in its normal lane */
+  banner: Rect | null;
   /** `?support=x,y` — this source's own spot for the support card; null follows the dock */
   support: { x: number; y: number } | null;
   /** `?trailer=<scene>` on the starting-soon source: cut to that OBS scene when the countdown reaches the trailer's length. */
@@ -60,6 +62,7 @@ export function parseParams(search: string, inOBS: boolean): OverlayParams {
     muted: qs.get("mute") === "1",
     volume,
     minutes: min !== null && !Number.isNaN(min) ? Math.max(1, Math.min(180, min)) : null,
+    banner: bannerOverride(qs.get("banner"), mode === "chill"),
     support: supportOverride(qs.get("support")),
     trailer: mode === "soon" ? parseTrigger(qs) : null,
     trailerLayer: parseLayer(qs),
