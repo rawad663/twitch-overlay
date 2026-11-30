@@ -96,7 +96,7 @@ Outside OBS the overlay auto-demos unless you pass `?live=1`. Saved dock setting
 | `!poll Question \| Yes \| No` | Open a 60s poll |
 | `!endpoll` | Close the poll |
 | `!say <text>` | Oracle banner |
-| `!testalert [kind]` | Fake alert (`follow`, `welcome`, `sub`, `raid`, `burst`, …) |
+| `!testalert [kind]` | Fake alert (`follow`, `welcome`, `sub`, `sub2`, `sub3`, `raid`, `bigraid`, `burst`, …) |
 | `!brb [minutes]` / `!soon [minutes]` / `!afk` / `!back` | Away state |
 
 **Rawad only**

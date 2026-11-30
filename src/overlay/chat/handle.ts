@@ -26,9 +26,9 @@ export type ChatDeps = {
   balloons: (glyphs: BalloonGlyph[]) => void;
   alerts: {
     welcome: (user: string) => void;
-    sub: (user: string, months?: string | number) => void;
-    gift: (user: string, recipient?: string) => void;
-    massGift: (user: string, count?: string | number) => void;
+    sub: (user: string, months?: string | number, plan?: string) => void;
+    gift: (user: string, recipient?: string, plan?: string) => void;
+    massGift: (user: string, count?: string | number, plan?: string) => void;
     raid: (user: string, viewers?: string | number) => void;
     cheer: (user: string, bits?: string | number) => void;
   };
@@ -74,17 +74,19 @@ export type ChatDeps = {
 export function handleNotice(m: NoticeMessage, deps: ChatDeps) {
   deps.ping();
   const t = m.tags;
+  // the tier — "Prime", "1000", "2000" or "3000" — is what the alert sound scales with
+  const plan = t["msg-param-sub-plan"];
   switch (m.id) {
     case "sub":
     case "resub":
-      deps.alerts.sub(m.user, t["msg-param-cumulative-months"] ?? t["msg-param-months"]);
+      deps.alerts.sub(m.user, t["msg-param-cumulative-months"] ?? t["msg-param-months"], plan);
       break;
     case "subgift":
     case "anonsubgift":
-      deps.alerts.gift(m.user, t["msg-param-recipient-display-name"]);
+      deps.alerts.gift(m.user, t["msg-param-recipient-display-name"], plan);
       break;
     case "submysterygift":
-      deps.alerts.massGift(m.user, t["msg-param-mass-gift-count"]);
+      deps.alerts.massGift(m.user, t["msg-param-mass-gift-count"], plan);
       break;
     case "raid":
       deps.alerts.raid(
