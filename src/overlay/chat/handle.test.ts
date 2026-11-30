@@ -235,16 +235,23 @@ describe("handle — !balloons and !loot", () => {
   it("a chat-wide hold does not cost the viewer their own cooldown", () => {
     const l = ledger();
     const d = makeDeps({ cooldown: l.cooldown, cooldownLeft: l.cooldownLeft });
-    handle(chat("!balloons", { login: "first" }), d);
+    handle(chat("!loot", { login: "first" }), d);
 
-    const held = handle(chat("!balloons", { login: "second" }), d);
-    expect(held).toMatchObject({ ok: false, leftMs: CONFIG.balloonsChatCooldown * 1000 });
+    const held = handle(chat("!loot", { login: "second" }), d);
+    expect(held).toMatchObject({ ok: false, leftMs: CONFIG.lootChatCooldown * 1000 });
     expect(held && "text" in held && held.text).toMatch(/^chat-wide cooldown/);
 
     // once the shared window passes, "second" goes straight through
-    l.advance(CONFIG.balloonsChatCooldown * 1000);
-    expect(handle(chat("!balloons", { login: "second" }), d)).toMatchObject({ ok: true });
-    expect(d.balloons).toHaveBeenCalledTimes(2);
+    l.advance(CONFIG.lootChatCooldown * 1000);
+    expect(handle(chat("!loot", { login: "second" }), d)).toMatchObject({ ok: true });
+    expect(d.loot).toHaveBeenCalledTimes(2);
+  });
+
+  it("never holds !balloons, even back to back from one viewer", () => {
+    const l = ledger();
+    const d = makeDeps({ cooldown: l.cooldown, cooldownLeft: l.cooldownLeft });
+    for (let i = 0; i < 5; i++) expect(handle(chat("!balloons"), d)).toMatchObject({ ok: true });
+    expect(d.balloons).toHaveBeenCalledTimes(5);
   });
 });
 

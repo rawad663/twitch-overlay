@@ -74,11 +74,8 @@ export const CONFIG = {
   /** particle lifetime in frames (~60fps, so 130–190 ≈ 2–3s) */
   balloonMinLife: 130,
   balloonMaxLife: 190,
-  /** seconds one viewer waits between !balloons bursts */
-  balloonsCooldown: 60,
-  /** seconds between ANY two !balloons, so a whole chat can't carpet the game */
-  balloonsChatCooldown: 10,
-  /** glyphs in one !balloons burst (capped by balloonPerMessage) */
+  /** glyphs in one !balloons burst (capped by balloonPerMessage). No cooldown
+   *  on purpose — balloonMax is what keeps a spamming chat off the game. */
   balloonsBurst: 7,
   /** seconds one viewer waits between !loot drops */
   lootCooldown: 90,

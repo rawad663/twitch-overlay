@@ -96,7 +96,7 @@ Two HUD sources with different `banner=` values are two HUD copies, each with it
 |---|---|
 | `!fate` | Real-life oracle roll (per-viewer cooldown) |
 | `!fatepoe` | Path of Exile oracle roll (shares the !fate cooldown) |
-| `!balloons [theme]` | Floats a random set of emoji up the screen. Themes: `party`, `cozy`, `spooky`, `food`, `loot`, `hype`, `love`, `animals` (a prefix like `!balloons spo` works); anything else is random. 60s per viewer, 10s between any two |
+| `!balloons [theme]` | Floats a random set of emoji up the screen. Themes: `party`, `cozy`, `spooky`, `food`, `loot`, `hype`, `love`, `animals` (a prefix like `!balloons spo` works); anything else is random. No cooldown — at most 48 balloons are on screen, the oldest drop off first |
 | `!loot` | **HUD only** — drops a joke PoE-style item label with the viewer's name in the open ground left of the banner. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
 | `!1` / `!2` | Vote in an open poll |
 | `!wave` | **Chill only** — comet across the sky with your name |

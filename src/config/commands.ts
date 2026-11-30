@@ -43,7 +43,7 @@ export const COMMANDS: CommandInfo[] = [
     test: "!balloons",
     who: "anyone",
     what: "Floats a random themed set of emoji (party, cozy, spooky, food, loot, hype, love, animals)",
-    where: `HUD and lounge · ${mins(CONFIG.balloonsCooldown)} per viewer, ${mins(CONFIG.balloonsChatCooldown)} between any two`,
+    where: `HUD and lounge · no cooldown (at most ${CONFIG.balloonMax} balloons on screen)`,
   },
   {
     usage: "!loot",

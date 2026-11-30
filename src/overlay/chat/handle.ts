@@ -178,17 +178,16 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
   }
 
   if (c === "balloons" || c === "balloon" || c === "loot") {
-    const name = c === "loot" ? "loot" : "balloons";
     // the away scene sits UNDER the HUD in OBS — drawing here too would double it
     if (deps.where === "away") return ok(c, "shows on the HUD layered above");
-    // the lounge's left side is the camera circle; there's no "ground" to drop on
-    if (name === "loot" && deps.where !== "hud") return no(c, "over gameplay (HUD) only");
-    const g =
-      name === "loot"
-        ? gate(deps, name, m.login, CONFIG.lootCooldown, CONFIG.lootChatCooldown)
-        : gate(deps, name, m.login, CONFIG.balloonsCooldown, CONFIG.balloonsChatCooldown);
-    if (g.left) return waiting(c, g.shared ? "chat-wide cooldown" : `cooling down for ${m.user}`, g.left);
-    if (name === "loot") return ok(c, `dropped ${describeLoot(deps.loot(m.user))}`);
+    if (c === "loot") {
+      // the lounge's left side is the camera circle; there's no "ground" to drop on
+      if (deps.where !== "hud") return no(c, "over gameplay (HUD) only");
+      const g = gate(deps, c, m.login, CONFIG.lootCooldown, CONFIG.lootChatCooldown);
+      if (g.left) return waiting(c, g.shared ? "chat-wide cooldown" : `cooling down for ${m.user}`, g.left);
+      return ok(c, `dropped ${describeLoot(deps.loot(m.user))}`);
+    }
+    // no cooldown, by Rawad's call — CONFIG.balloonMax caps what's on screen
     const b = burst(rest[0]);
     deps.balloons(b.glyphs);
     return ok(c, `${b.theme} balloons`);
