@@ -48,6 +48,29 @@ export const HUD_LANES = {
 } as const;
 
 /**
+ * `?support=x,y` — where THIS source puts the support card, as the stage
+ * position of its top-left corner. The dock's x/y is one spot shared by every
+ * HUD source; each OBS source has its own URL, so this is what lets each scene
+ * place the card around its own camera.
+ *
+ * Anything malformed returns null rather than a best guess: a typo in an OBS
+ * URL should leave the card where the dock put it, not pin it to 0,0.
+ */
+export function supportOverride(raw: string | null): { x: number; y: number } | null {
+  if (!raw) return null;
+  const parts = raw.split(",").map((p) => p.trim());
+  if (parts.length !== 2 || parts.some((p) => p === "")) return null;
+  const [x, y] = parts.map(Number);
+  if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const [, , w, h] = HUD_LANES.support;
+  // same bounds the dock's x/y gets, so the card can't be parked off the stage
+  return {
+    x: Math.max(0, Math.min(STAGE_W - w, Math.round(x))),
+    y: Math.max(0, Math.min(STAGE_H - h, Math.round(y))),
+  };
+}
+
+/**
  * Chill has no HUD layered over it, so it gets its own keep-out set. The
  * camera rect is the bounding SQUARE — the frame actually drawn is the circle
  * inscribed in it (see `cameraCircle`).

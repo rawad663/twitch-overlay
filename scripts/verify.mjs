@@ -275,6 +275,25 @@ async function main() {
     await off.close();
   }
 
+  /* ── ?support= pins the support card for one source ── */
+  {
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(`support: ${e.message}`));
+    await page.goto(url("?demo=1&guide=1&support=1200,300"), { waitUntil: "networkidle" });
+    const say = (b) => (b ? `x${Math.round(b.x)} y${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}` : "missing");
+    const at = (b) => !!b && Math.abs(b.x - 1200) < 2 && Math.abs(b.y - 300) < 2 && Math.round(b.width) === 320 && Math.round(b.height) === 176;
+
+    // .on ends the entry slide, so the box is at rest once it has settled
+    await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
+    await page.waitForTimeout(900);
+    const card = await page.locator('[class*="support"]').first().boundingBox();
+    check("?support= moves the support card", at(card), say(card));
+
+    const zone = await page.locator('[class*="zone"]', { hasText: "support card" }).boundingBox().catch(() => null);
+    check("?support= moves the guide box", at(zone), say(zone));
+    await page.close();
+  }
+
   /* ── the bus: admin panel ↔ a real overlay source ── */
   {
     const hud = await ctx.newPage();

@@ -71,6 +71,8 @@ admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay 
 
 `src/overlay/cards/` — a rotating 320×176 card on the HUD that asks for subs. The dock owns the library (`rawad-cards`) and sends it whole as `cards`; `card.show` forces one card up for a full turn, `card.next` skips. `rotation.ts` is pure: a card shows when every condition it sets holds (lab kind, weekdays, date range, Eastern). Lab nights come from the dock's lab for today, else the standing schedule (play Mon/Thu, dev Wed).
 
+`?support=x,y` overrides the library's x/y for one source only (`supportOverride()` in `stage.ts`), so each OBS scene's HUD source can place the card around its own camera. It never writes back to the library: the dock's spot stays the shared default. A malformed value returns null and the dock's spot is used — a typo must not pin the card to 0,0.
+
 Images are references, never inline data: `lib:<name>` (shipped in `public/cards/`; the repo is public, so only art Rawad owns goes there), `up:<id>` (dock uploads, shrunk to 480px WebP and kept in **IndexedDB** `rawad-cards`, not localStorage, which they would fill), `twitch:sub:<version>` (the channel's sub badges from Helix `chat/badges`, no scope), or an `https://` URL. `validImageSrc` drops anything else. Uploads exist only in the OBS profile, so the dock has a copy/restore backup. No ember on the card: asking for a sub is not a gain.
 
 ### The `beats` array

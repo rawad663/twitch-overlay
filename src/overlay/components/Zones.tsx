@@ -12,16 +12,24 @@ export function Zones({
   chill,
   scene,
   banner,
+  support,
 }: {
   chill: boolean;
   scene: boolean;
   banner: Rect | null;
+  /** `?support=x,y` on this source, if any */
+  support: { x: number; y: number } | null;
 }) {
   const zones: Zone[] = [...(chill ? chillZones(banner) : POE_ZONES)];
   // Banners come and go, so a moved one gets a box to aim the param with.
   if (banner && !chill) zones.push({ label: "alert banner", rect: banner });
   if (scene) {
     zones.push({ label: "clip pip", rect: chill ? CLIP_PIP.chill : CLIP_PIP.away });
+  } else if (support) {
+    // an exact box, unlike the default below: the URL pins this source's card
+    const [, , w, h] = HUD_LANES.support;
+    zones.push({ label: "support card (?support=)", rect: [support.x, support.y, w, h] });
+    zones.push({ label: "clip pip", rect: CLIP_PIP.hud });
   } else {
     // the default spot; the dock can move the card itself
     zones.push({ label: "support card (default)", rect: HUD_LANES.support });

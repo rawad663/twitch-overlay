@@ -66,6 +66,7 @@ For phone or remote control, use the `!brb` / `!soon` / `!afk` / `!back` chat co
 | `demo=1` | Force fake chat/alerts |
 | `guide=1` | Draw the keep-out boxes |
 | `banner=x,y` / `banner=x,y,w` | Move this source's alert banner — see [Moving the alert banner](#moving-the-alert-banner) |
+| `support=1200,300` | HUD only: put the support card's top-left at that stage position on this source, instead of the dock's spot. See [Support cards](#support-cards) |
 | `token=` / `client_id=` | Follow alerts and lifetime totals. Stays in the OBS URL, never in the repo |
 | `volume=0.5` | Alert volume 0–1 |
 | `mute=1` | Mute sounds |
@@ -166,6 +167,14 @@ A small card on the HUD, left of the camera by default, that rotates through rea
 - **Pictures** come from the shipped library, your sub badges (once the dock has a Twitch connection), uploads, or any `https://` image link. Uploads are kept in this OBS profile only, so use **Copy backup** and keep the text somewhere safe; **Restore…** brings it back.
 
 Alert banners and polls open in the middle of the screen, so the card stays up through them.
+
+**A different spot per scene.** The dock's Left / Top is one position shared by every HUD source. To place the card differently in one OBS scene, give that scene its own HUD browser source and add `support=x,y` to its URL — the top-left corner on the 1920×1080 stage:
+
+```
+https://rawad663.github.io/twitch-overlay/?support=1200,300
+```
+
+That source ignores the dock's Left / Top; everything else (which card, rotation, on/off) still follows the dock. The value is clamped to the stage and a malformed one is ignored. `&guide=1` draws a box at the spot. Each such source is its own HUD copy, so this is the one case where the shared-HUD-scene advice under [OBS setup](#obs-setup) does not apply.
 
 ## Tallies
 
