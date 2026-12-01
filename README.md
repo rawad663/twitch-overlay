@@ -13,7 +13,7 @@ npm run build      # static export into ./out
 
 | Route | Role |
 |---|---|
-| `/` | The 1920×1080 overlay. Default is the HUD; `?mode=afk` / `brb` / `soon` is the full-screen away scene; `?mode=chill` is the camera-on chill scene. Also the OAuth redirect target. |
+| `/` | The 1920×1080 overlay. Default is the HUD; `?mode=afk` / `brb` / `soon` is the full-screen away scene; `?mode=chill` is the camera-on chill scene; `?mode=ding` is the private new-chatter ding (audio only). Also the OAuth redirect target. |
 | `/admin/` | Control panel. Same origin as the overlay, but it only reaches sources when OBS opens it as a **Custom Browser Dock**. |
 
 ## OBS setup
@@ -41,6 +41,7 @@ All URLs are from `https://rawad663.github.io/twitch-overlay/`.
    Opening that URL in Chrome will never connect — Chrome is a different browser and shares no storage with OBS.
 
 5. **Starting-soon trailer** (optional) — a two-minute video that plays as the countdown reaches 2:00 and ends as it hits zero. See [Starting-soon trailer](#starting-soon-trailer).
+6. **New-chatter ding** (optional) — a sound only you hear when someone chats for the first time in a stream. It needs specific OBS audio settings to stay off stream: see [New-chatter ding](#new-chatter-ding).
 
 Chat energy, the constellation and chill vibe persist across HUD / chill / away — every source writes a shared snapshot, so switching scenes does not empty the sky. Showing an away source still starts a fresh timer. Keep **Shutdown source when not visible** off.
 
@@ -222,6 +223,29 @@ The video is a local file, so OBS plays it from a **Media Source** on its own sc
 Cutting to the trailer scene by hand plays the same thing: the layer keeps its own clock from the moment OBS shows it.
 
 A different trailer length: put `&lead=<seconds>` on both URLs, and `&card=<seconds>` on the layer for where its end card begins. `?mode=trailer&card=2&lead=20` in a normal browser previews the card with a sample lab.
+
+## New-chatter ding
+
+When someone sends their first chat message of the stream, a short two-note doorbell plays, quieter than any alert and nothing like the follow chime. It is for you, so you notice and can say hi. Viewers must never hear it, and the only thing that guarantees that is OBS's audio settings, so set it up exactly like this:
+
+1. **Add the source.** In your main scene: **+** → **Browser** → **Create new**, name it `Chatter ding`.
+   ```
+   https://rawad663.github.io/twitch-overlay/?mode=ding
+   ```
+   Width and height don't matter (it draws nothing in OBS); 100×100 is fine. Tick **Control audio via OBS**. Leave **Shutdown source when not visible** and **Refresh browser when scene becomes active** off.
+2. **Put it in every scene you go live with** (game, chill, away, starting soon): in each one, **+** → **Browser** → **Add Existing** → `Chatter ding`. Add Existing keeps it one source with one chat connection. Don't create a second source with the same URL: a duplicate won't ding twice, but it is a second chat connection for nothing.
+3. **Make it monitor-only.** Audio Mixer → `Chatter ding`'s **⋮** → **Advanced Audio Properties** → set its **Audio Monitoring** to **Monitor Only (mute output)**. Output muted is what keeps it off the stream and the recording.
+4. **Pick where you hear it.** Settings → Audio → Advanced → **Monitoring Device**: your headphones.
+5. **Keep Desktop Audio from re-capturing it.** Monitor Only sends the ding to the monitoring device. If OBS's **Desktop Audio** captures that same device, it records the ding there and puts it on stream anyway, and Monitor Only can't stop that. Do one of these:
+   - **Recommended:** capture Path of Exile 2 with an **Application Audio Capture** source (pick the game's window) instead of Desktop Audio, and set **Desktop Audio** to **Disabled** in Settings → Audio → Global Audio Devices. Add another Application Audio Capture for anything else that should be on stream (music, Discord).
+   - Or set **Monitoring Device** to an output that Desktop Audio does not capture (a second headset, or a virtual cable you listen to).
+6. **Check it.** In the dock's **Sound & goals**, press **Test** next to the ding slider. You should hear it, and the toast should say *reached 1 source* (*no source responded* means the ding source isn't loaded, or is running an old bundle). While it plays, every meter in the mixer that goes to the stream, Desktop Audio especially, must stay still. To be sure, record a few seconds locally, press **Test**, and play the recording back: the ding must not be on it.
+
+The dock's slider and **Mute** set the ding's own volume. They don't touch the alert volume above them, and the alert volume doesn't touch the ding.
+
+Who it dings for: everyone's first message of the stream, regulars included, since that's when you'd greet them. Not you, and not bots (`dingIgnore` in `CONFIG`: Nightbot, StreamElements, Streamlabs, Moobot, Fossabot, WizeBot, Sery_Bot, SoundAlerts). "The stream" ends once chat has been quiet for 6 hours, so the next night starts fresh even if OBS stayed open. Reloading the source keeps the list of who has already chatted.
+
+Outside OBS, `?mode=ding` shows a small status card with a **Play the ding** button, for checking the sound. In OBS it shows nothing.
 
 ## Follow alerts and milestones
 

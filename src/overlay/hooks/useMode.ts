@@ -29,6 +29,8 @@ export type OverlayParams = {
   trailer: TrailerTrigger | null;
   /** `?mode=trailer`: the transparent layer over the trailer video, instead of any overlay. */
   trailerLayer: TrailerLayerParams | null;
+  /** `?mode=ding`: the streamer's private new-chatter ding, instead of any overlay. */
+  ding: boolean;
 };
 
 const SCENE_MODES = new Set(["afk", "brb", "soon", "scene", "chill"]);
@@ -66,6 +68,7 @@ export function parseParams(search: string, inOBS: boolean): OverlayParams {
     support: supportOverride(qs.get("support")),
     trailer: mode === "soon" ? parseTrigger(qs) : null,
     trailerLayer: parseLayer(qs),
+    ding: raw === "ding",
   };
 }
 

@@ -84,6 +84,23 @@ describe("mergeSettings", () => {
     expect(mergeSettings(DEFAULT_SETTINGS, bad).afkReason).toBe("");
   });
 
+  it("keeps the ding's volume apart from the stream's", () => {
+    const next = mergeSettings(DEFAULT_SETTINGS, { dingVolume: 0.9, dingMuted: true });
+    expect(next.dingVolume).toBe(0.9);
+    expect(next.dingMuted).toBe(true);
+    expect(next.volume).toBe(DEFAULT_SETTINGS.volume);
+    expect(next.muted).toBe(false);
+    expect(mergeSettings(DEFAULT_SETTINGS, { dingVolume: 4 }).dingVolume).toBe(1);
+    expect(mergeSettings(DEFAULT_SETTINGS, { dingVolume: Number.NaN }).dingVolume).toBe(DEFAULT_SETTINGS.dingVolume);
+  });
+
+  it("keeps the ding settings when an old dock sends a patch without them", () => {
+    const cur = { ...DEFAULT_SETTINGS, dingVolume: 0.25, dingMuted: true };
+    const next = mergeSettings(cur, { volume: 0.1, muted: true });
+    expect(next.dingVolume).toBe(0.25);
+    expect(next.dingMuted).toBe(true);
+  });
+
   it("takes a boolean clipsEnabled without touching the rest", () => {
     const next = mergeSettings(DEFAULT_SETTINGS, { clipsEnabled: false, volume: 0.3 });
     expect(next.clipsEnabled).toBe(false);

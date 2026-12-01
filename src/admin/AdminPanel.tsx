@@ -65,6 +65,8 @@ export function AdminPanel() {
         bus?.send("settings", {
           volume: next.volume,
           muted: next.muted,
+          dingVolume: next.dingVolume,
+          dingMuted: next.dingMuted,
           goalFollows: next.goalFollows,
           goalSubs: next.goalSubs,
           goalMessages: next.goalMessages,
@@ -159,7 +161,11 @@ export function AdminPanel() {
           disabled={!connected}
         />
 
-        <SoundGoals settings={settings} patch={patch} />
+        <SoundGoals
+          settings={settings}
+          patch={patch}
+          onTestDing={() => send("ding.test", {}, "Test ding")}
+        />
 
         <Milestones
           settings={settings}

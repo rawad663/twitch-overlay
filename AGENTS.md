@@ -22,6 +22,7 @@ src/
     twitch/             helix.ts · eventsub.ts · milestones.ts
     clips/              library.ts · select.ts · useClips.ts
     audio/              cues.ts (what each alert sounds like, pure) · sound.ts (Web Audio synthesis, no files)
+    ding/               ?mode=ding — the streamer-only new-chatter sound (ding.ts pure, DingLayer.tsx)
     hooks/ components/  OverlayApp.tsx wires it all together
   admin/                hooks/ + components/, AdminPanel.tsx
 scripts/                verify · compare · diff-shots (Playwright)
@@ -29,7 +30,7 @@ scripts/                verify · compare · diff-shots (Playwright)
 
 ## Hard rules
 
-- **The Bus lives in `src/bus/` and only there.** It used to be duplicated by hand between two files; that is what the module exists to prevent. `BUS_KEY`, the channel name, `v: 1`, the id format, the 500ms poll and the 200→100 `seen` ring are the wire contract. Bump `BUILD` (currently `"bus-6"`) only when that contract actually changes.
+- **The Bus lives in `src/bus/` and only there.** It used to be duplicated by hand between two files; that is what the module exists to prevent. `BUS_KEY`, the channel name, `v: 1`, the id format, the 500ms poll and the 200→100 `seen` ring are the wire contract. Bump `BUILD` (currently `"bus-7"`) only when that contract actually changes.
 - **The panel must not set `Bus.role`.** Sources set it and auto-ack; if the panel set one it would ack itself and delivery confirmation would be a lie.
 - **Never put tokens or secrets in the repo or control-bus messages.** The OBS dock validates and saves the token + public client ID in shared local storage via `src/bus/credentials.ts`. Sources subscribe through `useCredentialsSnapshot`; saved credentials override legacy URL queries (`?token=` + `?client_id=`). Removing credentials stores an empty pair to disable legacy URL tokens too. `CONFIG.clientId` is the public app id only. Scopes: `moderator:read:followers` (follow alerts), `channel:read:subscriptions` (sub milestone). Follower totals work with any valid token.
 - **Ember is gains only** — subs, gifts, raids, big cheers, completed goals. Follows stay violet. Reach it through `--accent-gain`, never `--ember` directly. `vibe.test.ts` enforces it for the mood palettes.
@@ -67,6 +68,15 @@ admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay 
 - **Layer** — `?mode=trailer` renders `TrailerLayer` *instead of* `OverlayApp` (routed in `Overlay.tsx`): no chat, no bus, no scene engine, transparent root. It keeps its own clock from the moment OBS shows it, because the scene cut that shows it also restarts the video, so no state crosses from the starting-soon source. Tonight's card reads the lab from saved settings (`rawad-settings`) and follows `labActive`, the same date rule as the HUD lab card.
 - The card uses the trailer video's palette and Montserrat (`preload: false`), not the overlay tokens: it replaces the video's end card. Its yellow is not ember.
 
+### New-chatter ding
+
+`src/overlay/ding/`. A sound only the streamer hears when someone chats for the first time this stream. "Only the streamer" is an OBS setting, not code: `?mode=ding` is its own source (routed in `Overlay.tsx` like the trailer layer: no bus role, no `hello`, no scene engine) so that it alone can be **Monitor Only (mute output)**. The HUD and scene sources can't be, because their alert sounds belong on stream. Don't move the ding into the dock: a dock plays straight to the Windows default device, which Desktop Audio records. The README's OBS steps are the contract. Changing them changes what viewers hear.
+
+- It draws nothing when `inOBS`, because anything drawn would be captured. Outside OBS it shows a status card with a play button.
+- `ding.ts` is pure: `DingLedger` (its own key `rawad-ding`, not the HUD's welcome ledger, whose whole-snapshot writes can drop a name) resets after 6h of quiet chat, so a stream is "since chat last went quiet", not a wall-clock TTL. `dingable()` skips the channel and `CONFIG.dingIgnore` bots.
+- Each chime is claimed on `ding:<Twitch msg id>`, so a duplicate ding source still plays once.
+- `CHATTER_CUE` is off the alert ladder; `cues.test.ts` keeps it below any sub and shorter than the follow chime. Volume is `dingVolume` / `dingMuted` in settings, separate from the stream's `volume`. The dock's **Test** sends `ding.test`, which only the ding source handles, and it acks that by hand.
+
 ### Support cards
 
 `src/overlay/cards/` — a rotating 320×176 card on the HUD that asks for subs. The dock owns the library (`rawad-cards`) and sends it whole as `cards`; `card.show` forces one card up for a full turn, `card.next` skips. `rotation.ts` is pure: a card shows when every condition it sets holds (lab kind, weekdays, date range, Eastern). Lab nights come from the dock's lab for today, else the standing schedule (play Mon/Thu, dev Wed).
@@ -86,7 +96,7 @@ The moon's timestamp array is the one piece of shared mutable state. `useMoon` t
 | `rawad-control-msg` | Bus | Last bus message |
 | `rawad-presence` | overlay, every 2s, **not** via Bus | Dock diagnostics: storage shared vs messaging dead |
 | `rawad-tally` | HUD | `{ [key]: count }` |
-| `rawad-settings` | overlay, on panel `settings` | Volume, mute, away goals, milestone targets, `tallyDefs`, `clipsEnabled` |
+| `rawad-settings` | overlay, on panel `settings` | Volume, mute, ding volume/mute, away goals, milestone targets, `tallyDefs`, `clipsEnabled` |
 | `rawad-clientid` | OAuth helper + dock | Remembered public client id |
 | `rawad-twitch-auth` | dock after Twitch validation | Local-only `{ token, clientId }`; never send in bus messages, diagnostics, or settings; empty pair disables auth |
 | `rawad-clips` | dock (sources persist a copy) | Clip rotation library |
@@ -95,13 +105,14 @@ The moon's timestamp array is the one piece of shared mutable state. `useMoon` t
 | `rawad-claims` | `src/overlay/claim.ts` | Last 60 claimed ids (`clip:<msg id>`, `cd:<msg id>`) so one chat line acts once across sources |
 | `rawad-cooldown-replies` | `LabChat.cooldownReply` | `{ "cmd:login": at }` — one cooldown reply per viewer per command per minute |
 | `rawad-cards` | dock (sources persist a copy) | Support card library: `{ v, on, paused, seconds, x, y, cards }` |
+| `rawad-ding` | the `?mode=ding` source | `{ v, last, seen[] }` — who has chatted this stream, for the private new-chatter ding |
 | `rawad-follows-{channel}` | shared follow owner | Status and 30-second / 200-event journal; no tokens |
 
 Every access goes through `src/bus/storage.ts` — OBS can block storage outright and a throw must never take a render down.
 
 ### Bus types
 
-Panel → sources: `away.brb|soon|afk|back|reset`, `tally.bump|set`, `poll.open|close`, `alert.test`, `oracle.say|fate`, `settings`, `clips`, `clip.play|stop|resolve`, `cards`, `card.show|next`, `chat.test` `{ text, user, mod }`, `ping`.
+Panel → sources: `away.brb|soon|afk|back|reset`, `tally.bump|set`, `poll.open|close`, `alert.test`, `oracle.say|fate`, `settings`, `clips`, `clip.play|stop|resolve`, `cards`, `card.show|next`, `chat.test` `{ text, user, mod }`, `ding.test` (ding source only), `ping`.
 
 Sources → panel: `hello` (2s heartbeat, plus HUD-only `totals`, `card`, and `clip` / `clipPlays`), `ack` `{ forId, forType, role }`, `clip.meta`, `chat.result` `{ forId, role, view, visible, outcome }`. Every `hello` also carries `visible` / `visibleKnown`: OBS only reports visibility on a *change*, so the HUD yields clips only to a scene source OBS has actually confirmed on air.
 

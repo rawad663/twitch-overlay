@@ -28,6 +28,11 @@ export const CONFIG = {
   volume: 0.5,
   brbMinutes: 15,
 
+  /** the private new-chatter ding (`?mode=ding`); its own volume, never on stream */
+  dingVolume: 0.7,
+  /** logins that never ding: bots post the first line of every stream */
+  dingIgnore: ["nightbot", "streamelements", "streamlabs", "moobot", "fossabot", "wizebot", "sery_bot", "soundalerts"] as readonly string[],
+
   maxStars: 120,
   starLabels: 8,
   constellation: 6,
@@ -114,6 +119,8 @@ export const DEFAULT_SETTINGS: Settings = {
   labKind: "",
   volume: CONFIG.volume,
   muted: false,
+  dingVolume: CONFIG.dingVolume,
+  dingMuted: false,
   goalFollows: CONFIG.goalFollows,
   goalSubs: CONFIG.goalSubs,
   goalMessages: CONFIG.goalMessages,
