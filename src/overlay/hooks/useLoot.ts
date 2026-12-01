@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CONFIG } from "@/config/config";
-import { lootSeconds, lootSpot, rollLoot, type LootDrop, type LootRoll } from "../fun/loot";
+import type { Rect } from "@/design/stage";
+import { TIP, labelHeight, lootSeconds, lootSpot, rollLoot, tipHeight, type LootDrop, type LootRoll } from "../fun/loot";
 
 /**
- * The `!loot` labels on screen. React state changes only when a label lands
+ * The `!loot` drops on screen. React state changes only when a label lands
  * or leaves — the drop-in and fade are CSS — so nothing here runs per frame.
  */
 export function useLoot() {
@@ -25,6 +26,7 @@ export function useLoot() {
     const roll = rollLoot();
     const id = nextId.current++;
     const ms = lootSeconds(roll.rarity) * 1000;
+    const h = tipHeight(roll);
     setDrops((prev) => {
       // over the cap, the oldest label leaves early rather than stacking up
       const kept = prev.slice(Math.max(0, prev.length - CONFIG.lootMax + 1));
@@ -32,7 +34,9 @@ export function useLoot() {
         clearTimeout(timers.current.get(gone.id));
         timers.current.delete(gone.id);
       }
-      return [...kept, { ...roll, id, user, ms, ...lootSpot() }];
+      // what is already down folds to its ground label as this one opens
+      const taken = kept.map((d): Rect => [d.x, d.y, TIP.w, labelHeight(d)]);
+      return [...kept, { ...roll, id, user, ms, h, ...lootSpot(h, taken) }];
     });
     timers.current.set(
       id,

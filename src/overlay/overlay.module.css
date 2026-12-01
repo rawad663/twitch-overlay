@@ -691,80 +691,164 @@
   z-index: 8; /* above sky/HUD, below OAuth helper z-index 9999 */
 }
 
-/* ── !loot ground labels ──
-   Path of Exile's own rarity colours, local to these labels: the joke only
+/* ── !loot tooltips ──
+   Path of Exile's own rarity colours, local to these tooltips: the joke only
    lands if it reads as a real drop. The unique brown is the game's, not
-   --ember — a viewer's joke drop is not a gain. */
+   --ember — a viewer's joke drop is not a gain.
+   Every height here comes from the --tip-* properties LootLayer sets from
+   TIP in loot.ts, which is what the spot picker sums. Nothing may add height
+   outside them — the frame is an inset shadow, not a border, for that reason. */
 .loot {
   --loot-text: #c8c8c8;
   --loot-edge: rgba(200, 200, 200, 0.55);
+  --loot-head: rgba(200, 200, 200, 0.12);
   position: absolute;
-  width: 300px;
+  width: var(--tip-w);
   display: flex;
   flex-direction: column;
-  align-items: center;
+  align-items: stretch;
   pointer-events: none;
   z-index: 7; /* under the balloons, over the HUD lanes it never touches */
-  animation: lootLife var(--loot-ms, 6000ms) linear forwards;
+  animation: lootLife var(--loot-ms, 8000ms) linear forwards;
 }
 .loot_currency {
   --loot-text: #aa9e82;
   --loot-edge: rgba(170, 158, 130, 0.7);
+  --loot-head: rgba(170, 158, 130, 0.16);
 }
 .loot_magic {
   --loot-text: #8888ff;
   --loot-edge: rgba(136, 136, 255, 0.7);
+  --loot-head: rgba(136, 136, 255, 0.18);
 }
 .loot_rare {
   --loot-text: #ffff77;
   --loot-edge: rgba(255, 255, 119, 0.7);
+  --loot-head: rgba(255, 255, 119, 0.14);
 }
 .loot_unique {
   --loot-text: #af6025;
   --loot-edge: #af6025;
+  --loot-head: rgba(175, 96, 37, 0.24);
 }
 .loot_mirror {
   --loot-text: var(--cream);
   --loot-edge: var(--cream);
+  --loot-head: rgba(243, 238, 228, 0.16);
 }
 .lootPlate {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  max-width: 300px;
-  padding: 3px 12px 4px;
-  background: rgba(0, 0, 0, 0.82);
-  border: 1px solid var(--loot-edge);
-  color: var(--loot-text);
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.15;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.88);
+  box-shadow: inset 0 0 0 1px var(--loot-edge);
   text-align: center;
   animation: lootDrop 0.55s var(--ease) both;
 }
 .loot_mirror .lootPlate {
-  box-shadow: 0 0 22px rgba(243, 238, 228, 0.55), var(--glow);
+  box-shadow: inset 0 0 0 1px var(--loot-edge), 0 0 22px rgba(243, 238, 228, 0.55), var(--glow);
+}
+.lootHead {
+  padding: calc(var(--tip-head-pad) / 2) 12px;
+  background: linear-gradient(to bottom, var(--loot-head), transparent 90%);
+  box-shadow: inset 0 0 0 1px var(--loot-edge);
+  color: var(--loot-text);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: var(--tip-head-line);
+  font-variant: small-caps;
+  letter-spacing: 0.02em;
 }
 .lootName {
+  height: var(--tip-head-line);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 276px;
 }
-.lootBase {
-  font-size: 15px;
-  opacity: 0.85;
+/* Folding animates the row, so the body shrinks to nothing without a measured
+   height; where grid rows don't animate it simply snaps shut. */
+.lootBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.4s var(--ease);
+}
+.lootShut .lootBody {
+  grid-template-rows: 0fr;
+}
+.lootBodyInner {
+  min-height: 0;
+  overflow: hidden;
+}
+.lootBodyPad {
+  padding: var(--tip-body-pad) 12px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: var(--tip-line);
+}
+.tipSection + .tipSection {
+  margin-top: calc((var(--tip-sep) - 1px) / 2);
+  padding-top: calc((var(--tip-sep) - 1px) / 2);
+  border-top: 1px solid var(--loot-edge);
+  border-image: linear-gradient(90deg, transparent, var(--loot-edge) 20%, var(--loot-edge) 80%, transparent) 1;
+}
+.tipSection > div {
+  height: var(--tip-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tipCls,
+.tipProp {
+  color: #7f7f7f;
+}
+.tipVal {
+  color: #fff;
+}
+.tipAug,
+.tipMod {
+  color: #8888ff;
+}
+.tipMod {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px;
+}
+.tipModText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the alt-held view, squeezed onto the mod's own line */
+.tipTag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(200, 200, 200, 0.42);
+}
+.tipDesc {
+  color: #b4b4b4;
+}
+.tipFlavour {
+  color: #af6025;
+  font-style: italic;
+}
+.tipCorrupted {
+  color: #d20000;
+  font-weight: 600;
 }
 .lootWho {
-  margin-top: 3px;
+  height: var(--tip-who);
+  line-height: var(--tip-who);
   font-size: 13px;
   letter-spacing: 0.08em;
+  text-align: center;
   color: var(--dim);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 300px;
 }
 .lootBeam {
   position: absolute;

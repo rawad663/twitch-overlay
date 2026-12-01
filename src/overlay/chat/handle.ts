@@ -2,7 +2,7 @@ import { CONFIG } from "@/config/config";
 import type { AlertKind, CommandOutcome, SourceView } from "@/bus/types";
 import { formatLeft } from "../claim";
 import { burst } from "../fun/bursts";
-import { describeLoot, type LootRoll } from "../fun/loot";
+import { describeLoot, type LootSummary } from "../fun/loot";
 import type { BalloonGlyph } from "./emotes";
 import type { ChatMessage, NoticeMessage, ParsedMessage } from "./parse";
 
@@ -66,7 +66,7 @@ export type ChatDeps = {
   /** the same ledgers, read without starting a cooldown */
   cooldownLeft: (name: string, login: string, seconds: number) => number;
   /** drop a joke item label on the HUD; returns what dropped */
-  loot: (user: string) => LootRoll;
+  loot: (user: string) => LootSummary;
   /** how much room is left before a full moon, so !moon can't complete one */
   moonHeadroom: () => number;
   /** play the least-shown clip; gates live in the hook, not here */

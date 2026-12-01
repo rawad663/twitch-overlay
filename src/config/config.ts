@@ -81,11 +81,14 @@ export const CONFIG = {
   lootCooldown: 90,
   /** seconds between any two !loot drops */
   lootChatCooldown: 4,
-  /** labels on screen at once; a new drop pushes the oldest out early */
+  /** drops on screen at once; a new drop pushes the oldest out early and
+   *  folds the one before it down to its ground label */
   lootMax: 3,
-  /** how long a drop label stays, in seconds (a mirror lingers longer) */
-  lootSeconds: 6,
-  lootMirrorSeconds: 10,
+  /** how long a drop stays, in seconds — rares and uniques have mods to read,
+   *  and a mirror lingers longest */
+  lootSeconds: 8,
+  lootRareSeconds: 12,
+  lootMirrorSeconds: 14,
   /** how long the full command list leads before collapsing to one line */
   guideSeconds: 15,
 

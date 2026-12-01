@@ -49,7 +49,7 @@ export const COMMANDS: CommandInfo[] = [
     usage: "!loot",
     test: "!loot",
     who: "anyone",
-    what: "Drops a joke PoE-style item label with their name — mostly junk, 1 in 200 a Mirror",
+    what: "Drops a PoE2-style item with their name: rarity, item level, prefixes and suffixes. Mostly junk, 1 in 200 a Mirror",
     where: `HUD only · ${mins(CONFIG.lootCooldown)} per viewer, ${mins(CONFIG.lootChatCooldown)} between any two`,
   },
   {
