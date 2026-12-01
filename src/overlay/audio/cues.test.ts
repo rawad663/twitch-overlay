@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "@/config/config";
 import { TIERS } from "../director/tiers";
-import { CHATTER_CUE, compose, cueFor, cueGain, length, type CueSource, type SoundCue } from "./cues";
+import { compose, cueFor, cueGain, length, type CueSource, type SoundCue } from "./cues";
 
 const cue = (src: CueSource): SoundCue => cueFor(src)!;
 
@@ -83,37 +83,6 @@ describe("cueFor", () => {
     expect(cue({ type: "raid" }).size).toBe(0);
     expect(cue({ type: "cheer" }).size).toBe(0);
     expect(cue({ type: "sub" }).size).toBe(0);
-  });
-});
-
-describe("the chatter ding", () => {
-  const follow = compose(cue({ type: "follow" }));
-  const ding = compose(CHATTER_CUE);
-
-  it("stays off the alert ladder: no alert type reaches it", () => {
-    for (const type of Object.keys(TIERS) as CueSource["type"][]) {
-      expect(cueFor({ type })?.kind, type).not.toBe("chatter");
-    }
-  });
-
-  it("is quieter than any sub and no longer than the follow chime", () => {
-    expect(cueGain(CHATTER_CUE)).toBeLessThan(cueGain(cue({ type: "sub", plan: 1 })));
-    expect(length(ding)).toBeLessThanOrEqual(length(follow));
-  });
-
-  it("can't be mistaken for the follow chime: fewer notes, and falling", () => {
-    expect(ding.length).toBeLessThan(follow.length);
-    expect(ding.at(-1)!.f).toBeLessThan(ding[0]!.f);
-    expect(follow.at(-1)!.f).toBeGreaterThan(follow[0]!.f);
-  });
-
-  it("only writes notes Web Audio can schedule", () => {
-    for (const n of ding) {
-      expect(n.f).toBeGreaterThan(0);
-      expect(n.g).toBeGreaterThan(0);
-      expect(n.dur).toBeGreaterThan(0);
-      expect(n.at).toBeGreaterThanOrEqual(0);
-    }
   });
 });
 

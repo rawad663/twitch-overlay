@@ -14,12 +14,8 @@ import type { AlertType } from "../director/tiers";
  *
  * The follow chime is a cue too, but it is not a rung: a follow isn't a gain,
  * so it keeps one fixed level of its own, below any sub.
- *
- * The chatter ding is off the ladder altogether, because it is never on
- * stream: it is the streamer's private nudge that someone new has spoken,
- * played only by the `?mode=ding` source that OBS monitors but does not output.
  */
-export type CueKind = "chatter" | "follow" | "cheer" | "bigcheer" | "sub" | "gift" | "massgift" | "raid";
+export type CueKind = "follow" | "cheer" | "bigcheer" | "sub" | "gift" | "massgift" | "raid";
 
 export type SoundCue = {
   kind: CueKind;
@@ -33,7 +29,6 @@ const FOLLOW_POWER = 0.08;
 
 /** The slice of the ladder each kind owns. Mass gifts and raids share the top. */
 const LADDER: Record<CueKind, readonly [number, number]> = {
-  chatter: [FOLLOW_POWER, FOLLOW_POWER],
   follow: [FOLLOW_POWER, FOLLOW_POWER],
   cheer: [0.05, 0.15],
   bigcheer: [0.25, 0.4],
@@ -103,9 +98,6 @@ export function cueFor(evt: CueSource): SoundCue | null {
   return { kind, size, power: lo + (hi - lo) * size };
 }
 
-/** Someone's first message of the stream. Only the ding source plays it, at the dock's ding volume. */
-export const CHATTER_CUE: SoundCue = { kind: "chatter", size: 0, power: LADDER.chatter[0] };
-
 /** Gain of the whole cue before the master volume. */
 export function cueGain(cue: SoundCue): number {
   return 0.4 + 0.6 * cue.power;
@@ -136,7 +128,6 @@ const full = (root: number) => [root, root + 7, root + 12, root + 16];
 const FOLLOW_BELL = 0.8;
 
 const E5 = 76;
-const A5 = 81;
 const C4 = 60;
 const D4 = 62;
 const G3 = 55;
@@ -181,16 +172,6 @@ function follow(s: Score) {
   s.bell(E5 + 5, 0.12, 0.42, FOLLOW_BELL * 0.94);
   s.bell(E5 + 12, 0.24, 0.7, FOLLOW_BELL * 0.89);
   s.bell(E5 + 24, 0.25, 0.45, FOLLOW_BELL * 0.2);
-}
-
-/**
- * A doorbell: two bells a fourth apart, falling. Two notes falling, where the
- * follow chime is three rising, so the two can't be mistaken for each other
- * mid-fight. Pitched high enough to cut through game audio in headphones.
- */
-function chatter(s: Score) {
-  s.bell(A5 + 5, 0, 0.55, 0.85);
-  s.bell(A5, 0.16, 0.7, 0.8);
 }
 
 /** Small bits: a coin or three. Short enough to survive a cheer train. */
@@ -346,9 +327,6 @@ function raid(s: Score, size: number) {
 export function compose(cue: SoundCue): Note[] {
   const s = new Score();
   switch (cue.kind) {
-    case "chatter":
-      chatter(s);
-      break;
     case "follow":
       follow(s);
       break;

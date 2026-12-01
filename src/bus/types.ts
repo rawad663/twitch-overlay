@@ -17,7 +17,7 @@ export const CLIP_PLAYS_KEY = "rawad-clip-plays";
 export const CARDS_KEY = "rawad-cards";
 
 /** Bumped only when the send/deliver contract changes. Shown in diagnostics. */
-export const BUILD = "bus-7";
+export const BUILD = "bus-6";
 
 export type FollowStatus = "off" | "connecting" | "live" | "expired" | "error";
 export type FollowSnapshot = {
@@ -46,9 +46,6 @@ export type Settings = {
   labKind: LabKind;
   volume: number;
   muted: boolean;
-  /** The new-chatter ding on the `?mode=ding` source. Separate from `volume`: that one is the stream's. */
-  dingVolume: number;
-  dingMuted: boolean;
   goalFollows: number;
   goalSubs: number;
   goalMessages: number;
@@ -271,8 +268,6 @@ export type BusPayloads = {
   cards: { library: CardLibrary };
   "card.show": { id: string };
   "card.next": Record<string, never>;
-  /** Only the ding source handles it, so the dock's toast counts ding sources. */
-  "ding.test": Record<string, never>;
   ping: Record<string, never>;
   "chat.test": ChatTestPayload;
   "chat.result": ChatResultPayload;

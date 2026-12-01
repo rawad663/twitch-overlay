@@ -70,10 +70,6 @@ export function mergeSettings(current: Settings, patch: SettingsPatch | null | u
     next.volume = Math.max(0, Math.min(1, patch.volume));
   }
   if (typeof patch.muted === "boolean") next.muted = patch.muted;
-  if (typeof patch.dingVolume === "number" && Number.isFinite(patch.dingVolume)) {
-    next.dingVolume = Math.max(0, Math.min(1, patch.dingVolume));
-  }
-  if (typeof patch.dingMuted === "boolean") next.dingMuted = patch.dingMuted;
   if (typeof patch.showMilestones === "boolean") next.showMilestones = patch.showMilestones;
   if (typeof patch.clipsEnabled === "boolean") next.clipsEnabled = patch.clipsEnabled;
   if (typeof patch.afkReason === "string") next.afkReason = patch.afkReason.trim().slice(0, 48);
