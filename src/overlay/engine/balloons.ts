@@ -18,15 +18,36 @@ export type Balloon = {
   glyph: BalloonGlyph;
 };
 
+/** One divine orb from `!rain` — falls from above the stage and is gone once it clears the bottom. */
+export type Drop = {
+  x: number;
+  y: number;
+  vy: number;
+  /** frames to wait before it starts falling, so a storm arrives over a second or so */
+  delay: number;
+  sway: number;
+  swaySp: number;
+  swayAmp: number;
+  life: number;
+  size: number;
+  rot: number;
+  spin: number;
+};
+
 type ImageSlot = HTMLImageElement | "loading" | "fail";
 
+export const DIVINE_URL = `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/fun/divine-orb.png`;
+const DROP_GRAVITY = 0.09;
+const DROP_TERMINAL = 11;
+
 /**
- * Glyph balloons. Own canvas + rAF, separate from the starfield — HUD has no
+ * Glyph balloons, and `!rain`'s divine orbs falling the other way. Own canvas + rAF, separate from the starfield — HUD has no
  * scene canvas, and the sky canvas must stay the first `<canvas>` so verify
  * and the chill camera-hole check keep sampling the starfield, not this layer.
  */
 export class BalloonField {
   balloons: Balloon[] = [];
+  drops: Drop[] = [];
 
   private ctx: CanvasRenderingContext2D | null = null;
   private raf: number | null = null;
@@ -40,6 +61,23 @@ export class BalloonField {
       this.prefetch(glyph);
       if (this.balloons.length > CONFIG.balloonMax) this.balloons.shift();
     }
+    this.start();
+  }
+
+  /**
+   * A storm of `count` orbs spread across the whole width: one per equal
+   * slot with some jitter, so 15 orbs cover the screen instead of clumping.
+   */
+  rain(count: number) {
+    const n = Math.max(0, Math.min(Math.floor(count), CONFIG.rainMaxCount));
+    if (!n) return;
+    const slot = (STAGE_W - 120) / n;
+    for (let i = 0; i < n; i++) {
+      this.drops.push(this.makeDrop(60 + slot * (i + 0.15 + Math.random() * 0.7)));
+    }
+    const over = this.drops.length - CONFIG.rainOnScreen;
+    if (over > 0) this.drops.splice(0, over);
+    this.prefetchUrl(DIVINE_URL);
     this.start();
   }
 
@@ -67,6 +105,7 @@ export class BalloonField {
   destroy() {
     this.unmount();
     this.balloons = [];
+    this.drops = [];
     this.images.clear();
   }
 
@@ -89,6 +128,23 @@ export class BalloonField {
     };
   }
 
+  private makeDrop(x: number): Drop {
+    const size = 54 + Math.random() * 30;
+    return {
+      x,
+      y: -size,
+      vy: 3.5 + Math.random() * 2.5,
+      delay: Math.floor(Math.random() * CONFIG.rainSpreadFrames),
+      sway: Math.random() * Math.PI * 2,
+      swaySp: 0.03 + Math.random() * 0.04,
+      swayAmp: 0.2 + Math.random() * 0.4,
+      life: 0,
+      size,
+      rot: (Math.random() - 0.5) * 0.6,
+      spin: (Math.random() - 0.5) * 0.03,
+    };
+  }
+
   private urlFor(glyph: BalloonGlyph): string {
     if (glyph.kind === "emote") {
       return `https://static-cdn.jtvnw.net/emoticons/v2/${glyph.id}/default/dark/2.0`;
@@ -97,7 +153,10 @@ export class BalloonField {
   }
 
   private prefetch(glyph: BalloonGlyph) {
-    const url = this.urlFor(glyph);
+    this.prefetchUrl(this.urlFor(glyph));
+  }
+
+  private prefetchUrl(url: string) {
     if (this.images.has(url) || typeof Image === "undefined") return;
     this.images.set(url, "loading");
     const img = new Image();
@@ -112,7 +171,7 @@ export class BalloonField {
   }
 
   private start() {
-    if (this.raf !== null || this.paused || !this.ctx || !this.balloons.length) return;
+    if (this.raf !== null || this.paused || !this.ctx || !this.busy()) return;
     if (typeof requestAnimationFrame !== "function") return;
     this.raf = requestAnimationFrame(() => this.frame());
   }
@@ -124,11 +183,15 @@ export class BalloonField {
     this.raf = null;
   }
 
+  private busy() {
+    return this.balloons.length > 0 || this.drops.length > 0;
+  }
+
   private frame() {
     this.raf = null;
     if (this.paused || !this.ctx) return;
     this.draw();
-    if (this.balloons.length && !this.paused && this.ctx) {
+    if (this.busy() && !this.paused && this.ctx) {
       this.raf = requestAnimationFrame(() => this.frame());
     }
   }
@@ -145,6 +208,46 @@ export class BalloonField {
       this.paint(ctx, b);
       b.life++;
     }
+    this.drops = this.drops.filter((d) => d.y - d.size < STAGE_H);
+    for (const d of this.drops) {
+      if (d.delay > 0) {
+        d.delay--;
+        continue;
+      }
+      d.vy = Math.min(DROP_TERMINAL, d.vy + DROP_GRAVITY);
+      d.x += Math.sin(d.life * d.swaySp + d.sway) * d.swayAmp;
+      d.y += d.vy;
+      d.rot += d.spin;
+      this.paintDrop(ctx, d);
+      d.life++;
+    }
+  }
+
+  private paintDrop(ctx: CanvasRenderingContext2D, d: Drop) {
+    const slot = this.images.get(DIVINE_URL);
+    // still loading: the orb starts above the stage, so skipping a frame or two is invisible
+    if (!slot || slot === "loading") return;
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    ctx.rotate(d.rot);
+    ctx.shadowColor = "rgba(243,238,228,0.45)";
+    ctx.shadowBlur = 16;
+    if (slot !== "fail" && slot.complete && slot.naturalWidth > 0) {
+      const h = d.size * (slot.naturalHeight / slot.naturalWidth);
+      ctx.drawImage(slot, -d.size / 2, -h / 2, d.size, h);
+    } else {
+      // the image never loaded — a plain glowing orb beats an empty storm
+      const r = d.size * 0.32;
+      const g = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+      g.addColorStop(0, "#F3EEE4");
+      g.addColorStop(0.6, "#A97BFF");
+      g.addColorStop(1, "#3D0F8A");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   private paint(ctx: CanvasRenderingContext2D, b: Balloon) {

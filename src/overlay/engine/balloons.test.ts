@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "@/config/config";
+import { STAGE_W } from "@/design/stage";
 import { BalloonField } from "./balloons";
 import type { BalloonGlyph } from "../chat/emotes";
 
@@ -39,5 +40,43 @@ describe("BalloonField", () => {
     const f = new BalloonField();
     f.spawn([]);
     expect(f.balloons).toHaveLength(0);
+  });
+});
+
+describe("BalloonField.rain", () => {
+  it("drops that many orbs from above the stage, falling", () => {
+    const f = new BalloonField();
+    f.rain(15);
+    expect(f.drops).toHaveLength(15);
+    for (const d of f.drops) {
+      expect(d.y).toBeLessThan(0);
+      expect(d.vy).toBeGreaterThan(0);
+      expect(d.delay).toBeLessThan(CONFIG.rainSpreadFrames);
+    }
+  });
+
+  it("spreads one storm across the whole width", () => {
+    const f = new BalloonField();
+    f.rain(15);
+    const xs = f.drops.map((d) => d.x).sort((a, b) => a - b);
+    expect(xs[0]).toBeLessThan(STAGE_W / 10);
+    expect(xs.at(-1)).toBeGreaterThan(STAGE_W * 0.9);
+    // one per slot: no two orbs of one storm share a slot
+    const slot = (STAGE_W - 120) / 15;
+    for (let i = 1; i < xs.length; i++) expect(xs[i]! - xs[i - 1]!).toBeGreaterThan(slot * 0.29);
+  });
+
+  it("caps one call at rainMaxCount and the screen at rainOnScreen", () => {
+    const f = new BalloonField();
+    f.rain(1000);
+    expect(f.drops).toHaveLength(CONFIG.rainMaxCount);
+    for (let i = 0; i < 10; i++) f.rain(CONFIG.rainMaxCount);
+    expect(f.drops).toHaveLength(CONFIG.rainOnScreen);
+  });
+
+  it("ignores zero", () => {
+    const f = new BalloonField();
+    f.rain(0);
+    expect(f.drops).toHaveLength(0);
   });
 });

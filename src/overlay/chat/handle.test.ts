@@ -12,6 +12,7 @@ function makeDeps(over: Partial<ChatDeps> = {}): ChatDeps {
     star: vi.fn(),
     vibe: vi.fn(),
     balloons: vi.fn(),
+    rain: vi.fn(),
     alerts: {
       welcome: vi.fn(),
       sub: vi.fn(),
@@ -210,6 +211,24 @@ describe("handle — !balloons and !loot", () => {
     handle(chat("!loot"), d);
     expect(d.balloons).not.toHaveBeenCalled();
     expect(d.loot).not.toHaveBeenCalled();
+  });
+
+  it("rains the default count on a bare !rain, and the asked count otherwise", () => {
+    const d = makeDeps();
+    expect(handle(chat("!rain"), d)).toMatchObject({ ok: true, text: `${CONFIG.rainDefault} divine orbs` });
+    handle(chat("!rain 7"), d);
+    handle(chat("!rain 9999"), d);
+    expect(vi.mocked(d.rain).mock.calls.map((c) => c[0])).toEqual([CONFIG.rainDefault, 7, CONFIG.rainMaxCount]);
+  });
+
+  it("rains in the lounge, but leaves it to the HUD on an away source", () => {
+    const lounge = makeDeps({ chill: true, where: "chill" });
+    handle(chat("!rain"), lounge);
+    expect(lounge.rain).toHaveBeenCalledTimes(1);
+
+    const away = makeDeps({ chill: false, where: "away" });
+    expect(handle(chat("!rain"), away)).toMatchObject({ ok: true, text: "shows on the HUD layered above" });
+    expect(away.rain).not.toHaveBeenCalled();
   });
 
   it("drops loot on the HUD only", () => {

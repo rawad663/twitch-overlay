@@ -77,6 +77,14 @@ export const CONFIG = {
   /** glyphs in one !balloons burst (capped by balloonPerMessage). No cooldown
    *  on purpose — balloonMax is what keeps a spamming chat off the game. */
   balloonsBurst: 7,
+  /** divine orbs in a bare `!rain`; `!rain <n>` asks for n, clamped to rainMaxCount */
+  rainDefault: 15,
+  rainMaxCount: 40,
+  /** oldest orbs fall off early once this many are on screen. No cooldown,
+   *  same call as !balloons — this is what keeps a spamming chat off the game. */
+  rainOnScreen: 80,
+  /** frames one storm spreads its orbs' start over (~60fps), so it rains rather than drops a wall */
+  rainSpreadFrames: 75,
   /** seconds one viewer waits between !loot drops */
   lootCooldown: 90,
   /** seconds between any two !loot drops */

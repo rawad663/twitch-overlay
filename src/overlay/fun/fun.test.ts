@@ -3,6 +3,7 @@ import { CONFIG } from "@/config/config";
 import { HUD_LANES, POE_ZONES, type Rect } from "@/design/stage";
 import { BURST_THEMES, burst, themeFor } from "./bursts";
 import { BASES, MOD_GROUPS, UNIQUES } from "./items";
+import { rainCount } from "./rain";
 import {
   MAX_ILVL,
   RARITY_WEIGHTS,
@@ -204,5 +205,20 @@ describe("!loot", () => {
     for (const [k, r] of Object.entries(HUD_LANES)) {
       if (k !== "loot") expect(overlaps(lane, r), k).toBe(false);
     }
+  });
+});
+
+describe("!rain count", () => {
+  it("takes the default for no word or a non-number", () => {
+    expect(rainCount()).toBe(CONFIG.rainDefault);
+    expect(rainCount("lots")).toBe(CONFIG.rainDefault);
+    expect(rainCount("-5")).toBe(CONFIG.rainDefault);
+    expect(rainCount("2.5")).toBe(CONFIG.rainDefault);
+  });
+
+  it("takes a whole number, clamped to 1..rainMaxCount", () => {
+    expect(rainCount("25")).toBe(25);
+    expect(rainCount("0")).toBe(1);
+    expect(rainCount("9999")).toBe(CONFIG.rainMaxCount);
   });
 });

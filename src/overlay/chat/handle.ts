@@ -3,6 +3,7 @@ import type { AlertKind, CommandOutcome, SourceView } from "@/bus/types";
 import { formatLeft } from "../claim";
 import { burst } from "../fun/bursts";
 import { describeLoot, type LootSummary } from "../fun/loot";
+import { rainCount } from "../fun/rain";
 import type { BalloonGlyph } from "./emotes";
 import type { ChatMessage, NoticeMessage, ParsedMessage } from "./parse";
 
@@ -26,6 +27,8 @@ export type ChatDeps = {
   vibe: (msg: string) => void;
   /** unicode emoji / Twitch emotes as rising glyphs — never the chat text */
   balloons: (glyphs: BalloonGlyph[]) => void;
+  /** `!rain` — that many divine orbs falling from the top */
+  rain: (count: number) => void;
   alerts: {
     welcome: (user: string) => void;
     sub: (user: string, months?: string | number, plan?: string) => void;
@@ -177,7 +180,7 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
     return ok(c, deps.where === "away" ? "rolled (banner shows on the HUD layered above)" : "rolled — banner queued");
   }
 
-  if (c === "balloons" || c === "balloon" || c === "loot") {
+  if (c === "balloons" || c === "balloon" || c === "loot" || c === "rain") {
     // the away scene sits UNDER the HUD in OBS — drawing here too would double it
     if (deps.where === "away") return ok(c, "shows on the HUD layered above");
     if (c === "loot") {
@@ -187,7 +190,12 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
       if (g.left) return waiting(c, g.shared ? "chat-wide cooldown" : `cooling down for ${m.user}`, g.left);
       return ok(c, `dropped ${describeLoot(deps.loot(m.user))}`);
     }
-    // no cooldown, by Rawad's call — CONFIG.balloonMax caps what's on screen
+    // no cooldown, by Rawad's call — CONFIG.balloonMax / rainOnScreen cap what's on screen
+    if (c === "rain") {
+      const n = rainCount(rest[0]);
+      deps.rain(n);
+      return ok(c, `${n} divine orb${n === 1 ? "" : "s"}`);
+    }
     const b = burst(rest[0]);
     deps.balloons(b.glyphs);
     return ok(c, `${b.theme} balloons`);

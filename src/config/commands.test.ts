@@ -14,6 +14,7 @@ function deps(): ChatDeps {
     star: vi.fn(),
     vibe: vi.fn(),
     balloons: vi.fn(),
+    rain: vi.fn(),
     alerts: { welcome: vi.fn(), sub: vi.fn(), gift: vi.fn(), massGift: vi.fn(), raid: vi.fn(), cheer: vi.fn() },
     scene: { wave: vi.fn(), bloom: vi.fn(), brb: vi.fn(), soon: vi.fn(), afk: vi.fn(), back: vi.fn() },
     fate: vi.fn(),

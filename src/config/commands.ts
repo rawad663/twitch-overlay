@@ -46,6 +46,13 @@ export const COMMANDS: CommandInfo[] = [
     where: `HUD and lounge · no cooldown (at most ${CONFIG.balloonMax} balloons on screen)`,
   },
   {
+    usage: "!rain [count]",
+    test: "!rain",
+    who: "anyone",
+    what: `Rains divine orbs down from the top of the screen — ${CONFIG.rainDefault} by default, up to ${CONFIG.rainMaxCount}`,
+    where: `HUD and lounge · no cooldown (at most ${CONFIG.rainOnScreen} orbs on screen)`,
+  },
+  {
     usage: "!loot",
     test: "!loot",
     who: "anyone",
