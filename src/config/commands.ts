@@ -39,10 +39,10 @@ export const COMMANDS: CommandInfo[] = [
     where: "HUD and lounge · shares the !fate cooldown",
   },
   {
-    usage: "!balloons [theme]",
+    usage: "!balloons [theme] [count]",
     test: "!balloons",
     who: "anyone",
-    what: "Floats a random themed set of emoji (party, cozy, spooky, food, loot, hype, love, animals)",
+    what: `Floats a random themed set of emoji (party, cozy, spooky, food, loot, hype, love, animals) — ${CONFIG.balloonsDefault} by default, up to ${CONFIG.balloonsMaxCount}`,
     where: `HUD and lounge · no cooldown (at most ${CONFIG.balloonMax} balloons on screen)`,
   },
   {

@@ -96,8 +96,8 @@ Two HUD sources with different `banner=` values are two HUD copies, each with it
 |---|---|
 | `!fate` | Real-life oracle roll (per-viewer cooldown) |
 | `!fatepoe` | Path of Exile oracle roll (shares the !fate cooldown) |
-| `!balloons [theme]` | Floats a random set of emoji up the screen. Themes: `party`, `cozy`, `spooky`, `food`, `loot`, `hype`, `love`, `animals` (a prefix like `!balloons spo` works); anything else is random. No cooldown — at most 48 balloons are on screen, the oldest drop off first |
-| `!rain [count]` | Rains divine orbs down from the top, spread across the whole width — 15 by default, `!rain 30` for 30, at most 40 per command. No cooldown — at most 80 orbs on screen. The art is `public/fun/divine-orb.png`; if it fails to load, plain glowing orbs fall instead |
+| `!balloons [theme] [count]` | Floats a random set of emoji up the screen — 50 by default, `!balloons 30` or `!balloons spooky 30` for 30, at most 100 per command. Themes: `party`, `cozy`, `spooky`, `food`, `loot`, `hype`, `love`, `animals` (a prefix like `!balloons spo` works); anything else is random. No cooldown — at most 100 balloons are on screen, the oldest drop off first |
+| `!rain [count]` | Rains divine orbs down from the top, spread across the whole width — 50 by default, `!rain 30` for 30, at most 100 per command. No cooldown — at most 100 orbs on screen. The art is `public/fun/divine-orb.png`; if it fails to load, plain glowing orbs fall instead |
 | `!loot` | **HUD only** — drops a PoE2-style item tooltip with the viewer's name in the open ground left of the banner: rarity, item level, requirements, implicit, and rolled prefixes/suffixes with their tiers (uniques get flavour text; some drops are corrupted). The newest stays open and older ones fold to their ground label. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
 | `!1` / `!2` | Vote in an open poll |
 | `!wave` | **Chill only** — comet across the sky with your name |
@@ -150,7 +150,7 @@ The dock's **Commands** section lists every chat command, grouped by who can run
 
 ## Emoji balloons
 
-Unicode emoji and Twitch emotes in chat float up from the bottom of the overlay as short-lived balloons — automatic, no command. Caps live in `CONFIG` (`balloonPerMessage`, `balloonMax`). The dock's **Balloons** button (or `!testalert balloon`) fires a burst. Third-party emotes (7TV / BTTV / FFZ) are not included.
+Unicode emoji and Twitch emotes in chat float up from the bottom of the overlay as short-lived balloons — automatic, no command. Caps live in `CONFIG` (`balloonPerMessage` per message, `balloonMax` on screen). The dock's **Balloons** button (or `!testalert balloon`) fires a burst. Third-party emotes (7TV / BTTV / FFZ) are not included.
 
 ## Clips
 

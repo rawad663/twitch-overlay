@@ -3,7 +3,7 @@ import { CONFIG } from "@/config/config";
 import { HUD_LANES, POE_ZONES, type Rect } from "@/design/stage";
 import { BURST_THEMES, burst, themeFor } from "./bursts";
 import { BASES, MOD_GROUPS, UNIQUES } from "./items";
-import { rainCount } from "./rain";
+import { balloonArgs, rainCount } from "./count";
 import {
   MAX_ILVL,
   RARITY_WEIGHTS,
@@ -42,12 +42,12 @@ describe("!balloons bursts", () => {
     expect(themeFor("")).toBeNull();
     expect(themeFor("sp")).toBeNull();
     expect(themeFor("tacos")).toBeNull();
-    expect(burst("tacos", () => 0).theme).toBe(Object.keys(BURST_THEMES)[0]);
+    expect(burst("tacos", 1, () => 0).theme).toBe(Object.keys(BURST_THEMES)[0]);
   });
 
   it("draws every glyph from the chosen theme, as emoji", () => {
-    const b = burst("food");
-    expect(b.glyphs).toHaveLength(Math.min(CONFIG.balloonsBurst, CONFIG.balloonPerMessage));
+    const b = burst("food", 40);
+    expect(b.glyphs).toHaveLength(40);
     for (const g of b.glyphs) {
       expect(g.kind).toBe("emoji");
       expect(BURST_THEMES.food).toContain(g.kind === "emoji" ? g.text : "");
@@ -205,6 +205,25 @@ describe("!loot", () => {
     for (const [k, r] of Object.entries(HUD_LANES)) {
       if (k !== "loot") expect(overlaps(lane, r), k).toBe(false);
     }
+  });
+});
+
+describe("!balloons arguments", () => {
+  it("takes the default count and no theme when bare or not a number", () => {
+    expect(balloonArgs([])).toEqual({ theme: "", count: CONFIG.balloonsDefault });
+    expect(balloonArgs([""])).toEqual({ theme: "", count: CONFIG.balloonsDefault });
+    expect(balloonArgs(["-5"]).count).toBe(CONFIG.balloonsDefault);
+  });
+
+  it("reads theme and count in either order", () => {
+    expect(balloonArgs(["30"])).toEqual({ theme: "", count: 30 });
+    expect(balloonArgs(["spooky", "30"])).toEqual({ theme: "spooky", count: 30 });
+    expect(balloonArgs(["30", "spooky"])).toEqual({ theme: "spooky", count: 30 });
+  });
+
+  it("clamps to 1..balloonsMaxCount", () => {
+    expect(balloonArgs(["0"]).count).toBe(1);
+    expect(balloonArgs(["9999"]).count).toBe(CONFIG.balloonsMaxCount);
   });
 });
 

@@ -43,6 +43,30 @@ describe("BalloonField", () => {
   });
 });
 
+describe("BalloonField.burst", () => {
+  const glyphs = (n: number) => Array.from({ length: n }, () => fire);
+
+  it("floats a whole burst, past the per-message cap, staggered across the width", () => {
+    const f = new BalloonField();
+    f.burst(glyphs(50));
+    expect(f.balloons).toHaveLength(50);
+    const slot = (STAGE_W - 180) / 50;
+    f.balloons.forEach((b, i) => {
+      expect(Math.floor((b.x - 90) / slot)).toBe(i);
+      expect(b.delay).toBeLessThan(CONFIG.balloonsSpreadFrames);
+    });
+    expect(new Set(f.balloons.map((b) => b.delay)).size).toBeGreaterThan(1);
+  });
+
+  it("fits a full burst on screen, and no more than balloonMax after several", () => {
+    const f = new BalloonField();
+    f.burst(glyphs(1000));
+    expect(f.balloons).toHaveLength(CONFIG.balloonsMaxCount);
+    for (let i = 0; i < 5; i++) f.burst(glyphs(CONFIG.balloonsMaxCount));
+    expect(f.balloons).toHaveLength(CONFIG.balloonMax);
+  });
+});
+
 describe("BalloonField.rain", () => {
   it("drops that many orbs from above the stage, falling", () => {
     const f = new BalloonField();
