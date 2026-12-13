@@ -469,6 +469,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         scheduleSave();
       },
       balloons: (glyphs: BalloonGlyph[]) => balloons.spawn(glyphs),
+      balloonBurst: (glyphs: BalloonGlyph[]) => balloons.burst(glyphs),
       rain: (count: number) => balloons.rain(count),
       alerts: {
         welcome: (u: string) => alerts.welcome(u),

@@ -12,6 +12,7 @@ function makeDeps(over: Partial<ChatDeps> = {}): ChatDeps {
     star: vi.fn(),
     vibe: vi.fn(),
     balloons: vi.fn(),
+    balloonBurst: vi.fn(),
     rain: vi.fn(),
     alerts: {
       welcome: vi.fn(),
@@ -188,28 +189,38 @@ describe("handle — !balloons and !loot", () => {
   it("floats a themed burst for anyone on the HUD", () => {
     const d = makeDeps();
     const o = handle(chat("!balloons spooky"), d);
-    expect(o).toMatchObject({ ok: true, text: "spooky balloons" });
-    const glyphs = vi.mocked(d.balloons).mock.calls[0]![0];
-    expect(glyphs).toHaveLength(CONFIG.balloonsBurst);
+    expect(o).toMatchObject({ ok: true, text: `${CONFIG.balloonsDefault} spooky balloons` });
+    const glyphs = vi.mocked(d.balloonBurst).mock.calls[0]![0];
+    expect(glyphs).toHaveLength(CONFIG.balloonsDefault);
+  });
+
+  it("floats the asked count, with or without a theme, capped", () => {
+    const d = makeDeps();
+    expect(handle(chat("!balloons 30"), d)).toMatchObject({ ok: true, text: expect.stringMatching(/^30 \w+ balloons$/) });
+    expect(handle(chat("!balloons spooky 12"), d)).toMatchObject({ ok: true, text: "12 spooky balloons" });
+    expect(handle(chat("!balloons 1 spooky"), d)).toMatchObject({ ok: true, text: "1 spooky balloon" });
+    handle(chat("!balloons 9999"), d);
+    const sizes = vi.mocked(d.balloonBurst).mock.calls.map((c) => c[0].length);
+    expect(sizes).toEqual([30, 12, 1, CONFIG.balloonsMaxCount]);
   });
 
   it("takes !balloon as well", () => {
     const d = makeDeps();
     handle(chat("!balloon"), d);
-    expect(d.balloons).toHaveBeenCalledTimes(1);
+    expect(d.balloonBurst).toHaveBeenCalledTimes(1);
   });
 
   it("floats in the lounge too", () => {
     const d = makeDeps({ chill: true, where: "chill" });
     handle(chat("!balloons"), d);
-    expect(d.balloons).toHaveBeenCalledTimes(1);
+    expect(d.balloonBurst).toHaveBeenCalledTimes(1);
   });
 
   it("leaves both to the HUD on an away source, which sits under it", () => {
     const d = makeDeps({ chill: false, where: "away" });
     handle(chat("!balloons"), d);
     handle(chat("!loot"), d);
-    expect(d.balloons).not.toHaveBeenCalled();
+    expect(d.balloonBurst).not.toHaveBeenCalled();
     expect(d.loot).not.toHaveBeenCalled();
   });
 
@@ -270,7 +281,7 @@ describe("handle — !balloons and !loot", () => {
     const l = ledger();
     const d = makeDeps({ cooldown: l.cooldown, cooldownLeft: l.cooldownLeft });
     for (let i = 0; i < 5; i++) expect(handle(chat("!balloons"), d)).toMatchObject({ ok: true });
-    expect(d.balloons).toHaveBeenCalledTimes(5);
+    expect(d.balloonBurst).toHaveBeenCalledTimes(5);
   });
 });
 

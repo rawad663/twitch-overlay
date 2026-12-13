@@ -69,20 +69,25 @@ export const CONFIG = {
   moonNudge: 3,
   /** glyphs from one PRIVMSG; extras are dropped */
   balloonPerMessage: 8,
-  /** oldest balloons fall off once the field is this full */
-  balloonMax: 48,
+  /** oldest balloons fall off once the field is this full — never below balloonsMaxCount,
+   *  or a full `!balloons 100` would push out its own first balloons */
+  balloonMax: 100,
   /** particle lifetime in frames (~60fps, so 130–190 ≈ 2–3s) */
   balloonMinLife: 130,
   balloonMaxLife: 190,
-  /** glyphs in one !balloons burst (capped by balloonPerMessage). No cooldown
-   *  on purpose — balloonMax is what keeps a spamming chat off the game. */
-  balloonsBurst: 7,
+  /** balloons in a bare `!balloons`; `!balloons <n>` asks for n, clamped to balloonsMaxCount.
+   *  No cooldown on purpose — balloonMax is what keeps a spamming chat off the game. */
+  balloonsDefault: 50,
+  balloonsMaxCount: 100,
+  /** frames one !balloons burst spreads its start over (~60fps), so it floats up rather than as a wall */
+  balloonsSpreadFrames: 75,
   /** divine orbs in a bare `!rain`; `!rain <n>` asks for n, clamped to rainMaxCount */
-  rainDefault: 15,
-  rainMaxCount: 40,
-  /** oldest orbs fall off early once this many are on screen. No cooldown,
-   *  same call as !balloons — this is what keeps a spamming chat off the game. */
-  rainOnScreen: 80,
+  rainDefault: 50,
+  rainMaxCount: 100,
+  /** oldest orbs fall off early once this many are on screen — never below
+   *  rainMaxCount, or a full storm would cut itself short. No cooldown, same
+   *  call as !balloons — this is what keeps a spamming chat off the game. */
+  rainOnScreen: 100,
   /** frames one storm spreads its orbs' start over (~60fps), so it rains rather than drops a wall */
   rainSpreadFrames: 75,
   /** seconds one viewer waits between !loot drops */

@@ -7,6 +7,8 @@ export type Balloon = {
   y: number;
   vx: number;
   vy: number;
+  /** frames to wait before it appears — 0 for chat emoji, staggered for a `!balloons` burst */
+  delay: number;
   sway: number;
   swaySp: number;
   swayAmp: number;
@@ -65,6 +67,27 @@ export class BalloonField {
   }
 
   /**
+   * A `!balloons` burst: one per equal slot across the width, with staggered
+   * starts. Spawned like chat emoji, 100 of them would rise as one solid band.
+   */
+  burst(glyphs: readonly BalloonGlyph[]) {
+    const n = Math.min(glyphs.length, CONFIG.balloonsMaxCount);
+    if (!n) return;
+    const slot = (STAGE_W - 180) / n;
+    for (const [i, glyph] of glyphs.slice(0, n).entries()) {
+      this.balloons.push({
+        ...this.make(glyph),
+        x: 90 + slot * (i + Math.random()),
+        delay: Math.floor(Math.random() * CONFIG.balloonsSpreadFrames),
+      });
+      this.prefetch(glyph);
+    }
+    const over = this.balloons.length - CONFIG.balloonMax;
+    if (over > 0) this.balloons.splice(0, over);
+    this.start();
+  }
+
+  /**
    * A storm of `count` orbs spread across the whole width: one per equal
    * slot with some jitter, so 15 orbs cover the screen instead of clumping.
    */
@@ -116,6 +139,7 @@ export class BalloonField {
       y: STAGE_H - 70 - Math.random() * 90,
       vx: (Math.random() - 0.5) * 0.7,
       vy: -(2.15 + Math.random() * 1.35),
+      delay: 0,
       sway: Math.random() * Math.PI * 2,
       swaySp: 0.035 + Math.random() * 0.05,
       swayAmp: 0.3 + Math.random() * 0.55,
@@ -202,6 +226,10 @@ export class BalloonField {
     ctx.clearRect(0, 0, STAGE_W, STAGE_H);
     this.balloons = this.balloons.filter((b) => b.life < b.max);
     for (const b of this.balloons) {
+      if (b.delay > 0) {
+        b.delay--;
+        continue;
+      }
       b.x += b.vx + Math.sin(b.life * b.swaySp + b.sway) * b.swayAmp;
       b.y += b.vy;
       b.rot += b.spin;

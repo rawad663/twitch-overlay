@@ -3,7 +3,7 @@ import type { AlertKind, CommandOutcome, SourceView } from "@/bus/types";
 import { formatLeft } from "../claim";
 import { burst } from "../fun/bursts";
 import { describeLoot, type LootSummary } from "../fun/loot";
-import { rainCount } from "../fun/rain";
+import { balloonArgs, rainCount } from "../fun/count";
 import type { BalloonGlyph } from "./emotes";
 import type { ChatMessage, NoticeMessage, ParsedMessage } from "./parse";
 
@@ -26,7 +26,10 @@ export type ChatDeps = {
   /** count mood words and discard them */
   vibe: (msg: string) => void;
   /** unicode emoji / Twitch emotes as rising glyphs — never the chat text */
+  /** emoji and emotes from a chat message, at most balloonPerMessage of them */
   balloons: (glyphs: BalloonGlyph[]) => void;
+  /** `!balloons` — a whole burst, spread across the width and over a second or so */
+  balloonBurst: (glyphs: BalloonGlyph[]) => void;
   /** `!rain` — that many divine orbs falling from the top */
   rain: (count: number) => void;
   alerts: {
@@ -196,9 +199,10 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
       deps.rain(n);
       return ok(c, `${n} divine orb${n === 1 ? "" : "s"}`);
     }
-    const b = burst(rest[0]);
-    deps.balloons(b.glyphs);
-    return ok(c, `${b.theme} balloons`);
+    const { theme, count } = balloonArgs(rest);
+    const b = burst(theme, count);
+    deps.balloonBurst(b.glyphs);
+    return ok(c, `${count} ${b.theme} balloon${count === 1 ? "" : "s"}`);
   }
 
   if (c === "wave" || c === "heart" || c === "moon") {
