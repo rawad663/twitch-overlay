@@ -1,45 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { SceneStatus } from "../engine/types";
-import { commandsFor, promptsFor } from "../engine/prompts";
+import { CHILL_COMMANDS, promptsFor } from "../engine/prompts";
+import { useRotation } from "../hooks/useRotation";
 import s from "../overlay.module.css";
 
 /** The rotating prompt, crossfaded so nothing ever pops. */
-function Prompt({
-  mode,
-  chill,
-  hushed,
-  labActive = false,
-  clipsOn,
-}: {
-  mode: string;
-  chill: boolean;
-  hushed: boolean;
-  labActive?: boolean;
-  clipsOn: boolean;
-}) {
-  const prompts = promptsFor(mode, chill, clipsOn, labActive);
-  const [i, setI] = useState(0);
-  const [out, setOut] = useState(false);
-
-  useEffect(() => {
-    const id = setInterval(() => {
-      setOut(true);
-      setTimeout(() => {
-        setI((n) => (n + 1) % prompts.length);
-        setOut(false);
-      }, 500);
-    }, 9000);
-    return () => clearInterval(id);
-  }, [prompts.length]);
+function Prompt({ mode, chill, hushed }: { mode: string; chill: boolean; hushed: boolean }) {
+  const prompts = promptsFor(mode, chill);
+  const { i, out } = useRotation(prompts.length, 9000);
 
   return (
     <div className={`${s.scPrompt} ${chill ? s.chillPrompt : ""} ${hushed ? s.hushed : ""}`}>
-      <div className={s.scPromptLabel}>While you wait</div>
+      <div className={s.scPromptLabel}>{chill ? "Try it in chat" : "While you wait"}</div>
       <div
         className={`${s.scPromptText} ${out ? s.out : ""}`}
-        dangerouslySetInnerHTML={{ __html: prompts[i % prompts.length] ?? "" }}
+        dangerouslySetInnerHTML={{ __html: prompts[i] ?? "" }}
       />
     </div>
   );
@@ -55,8 +32,6 @@ export function SceneLayer({
   mode,
   chill,
   guideOn,
-  labActive = false,
-  clipsOn,
   clipPlaying,
   onCanvas,
 }: {
@@ -64,8 +39,6 @@ export function SceneLayer({
   mode: string;
   chill: boolean;
   guideOn: boolean;
-  labActive?: boolean;
-  clipsOn: boolean;
   clipPlaying: boolean;
   onCanvas: (el: HTMLCanvasElement | null) => void;
 }) {
@@ -109,13 +82,13 @@ export function SceneLayer({
           </>
         )}
 
-        <Prompt labActive={labActive} mode={mode} chill={chill} hushed={(chill && guideOn) || clipPlaying} clipsOn={clipsOn} />
+        <Prompt mode={mode} chill={chill} hushed={(chill && guideOn) || clipPlaying} />
 
         {chill && (
           <div className={`${s.scGuide} ${guideOn ? s.on : ""}`}>
             <div className={s.scGuideLabel}>Chat commands</div>
             <div className={s.scGuideList}>
-              {commandsFor(clipsOn, labActive).map((c) => (
+              {CHILL_COMMANDS.map((c) => (
                 <div key={c.c} className={s.cmd}>
                   <span className={s.c}>{c.c}</span>
                   <span className={s.d}>{c.d}</span>

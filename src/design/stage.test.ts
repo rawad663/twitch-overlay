@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CHILL_ZONES, HUD_LANES, STAGE_H, STAGE_W, bannerOverride, chillZones, keepOut, supportOverride } from "./stage";
+import { CONFIG } from "@/config/config";
+import { CHILL_CAMERA, CHILL_ZONES, HUD_LANES, STAGE_H, STAGE_W, bannerOverride, chillZones, keepOut, supportOverride } from "./stage";
 
 describe("bannerOverride", () => {
   it("reads x,y and keeps the mode's own width", () => {
     expect(bannerOverride("100,200", false)).toEqual([100, 200, 560, 160]);
-    expect(bannerOverride("100,200", true)).toEqual([100, 200, 700, 160]);
+    expect(bannerOverride("100,200", true)).toEqual([100, 200, 680, 160]);
   });
 
   it("takes an optional width", () => {
@@ -70,5 +71,16 @@ describe("supportOverride", () => {
   it("cannot park the card off the stage", () => {
     expect(supportOverride("5000,5000")).toEqual({ x: STAGE_W - w, y: STAGE_H - h });
     expect(supportOverride("-50,-50")).toEqual({ x: 0, y: 0 });
+  });
+});
+
+describe("chill camera", () => {
+  it("is the same square in CONFIG and on the stage", () => {
+    const [x1, y1, x2, y2] = CONFIG.camera;
+    expect([x1, y1, x2 - x1, y2 - y1]).toEqual([...CHILL_CAMERA]);
+  });
+
+  it("is not a star keep-out rect — the scene tests the circle, so the corners stay sky", () => {
+    expect(keepOut(true)).not.toContain(CHILL_CAMERA);
   });
 });

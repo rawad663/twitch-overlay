@@ -40,9 +40,14 @@ export const CONFIG = {
   /**
    * Bounding SQUARE of the chill camera frame, [x1, y1, x2, y2]. The frame
    * drawn is the circle inscribed in it — see `cameraCircle` in design/stage.
+   * Moving it means moving CHILL_CAMERA there too, and the OBS camera source.
    */
-  camera: [80, 300, 700, 920] as [number, number, number, number],
-  chillName: "Rawad",
+  camera: [190, 110, 1050, 970] as [number, number, number, number],
+  chillName: "Rawad663",
+  /** lines the lounge chat panel keeps; about eight fit, the rest fade off the top */
+  chatLines: 12,
+  /** logins whose lines stay out of the lounge chat panel (lowercase) */
+  chatHide: ["streamelements", "nightbot", "streamlabs", "moobot", "fossabot", "wizebot", "soundalerts"],
   chillTagline: "Just chatting · chill stream",
   chillTopics: [
     "Path of Exile · maps & mayhem",

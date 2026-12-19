@@ -110,6 +110,12 @@ export class Scene {
     const clear = this.moonR + 60;
     if (dx * dx + dy * dy < clear * clear) return false;
     if (x < 60 || x > 1880 || y < 50 || y > 1040) return false;
+    if (this.chill) {
+      // outside the energy orbit and its motes, so no name lands on the ring
+      const c = this.cam();
+      const cr = c.r + 70;
+      if ((x - c.cx) ** 2 + (y - c.cy) ** 2 < cr * cr) return false;
+    }
     return !this.blocked.some(
       ([bx, by, bw, bh]) =>
         x > bx - 40 && x < bx + bw + 40 && y > by - 30 && y < by + bh + 30,

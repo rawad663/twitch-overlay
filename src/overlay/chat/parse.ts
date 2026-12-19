@@ -1,5 +1,6 @@
 import { CONFIG } from "@/config/config";
 import { extractBalloons, type BalloonGlyph } from "./emotes";
+import { chatParts, readableColor, type ChatPart } from "./feed";
 
 export type ChatMessage = {
   kind: "chat";
@@ -11,6 +12,12 @@ export type ChatMessage = {
   msg: string;
   mod: boolean;
   glyphs: BalloonGlyph[];
+  /** chat-panel colour, already lifted for a dark sky */
+  color: string;
+  /** the body as text + emotes, for the lounge chat panel */
+  parts: ChatPart[];
+  /** a /me line */
+  action: boolean;
 };
 
 export type NoticeMessage = {
@@ -20,7 +27,14 @@ export type NoticeMessage = {
   tags: Record<string, string>;
 };
 
-export type ParsedMessage = ChatMessage | NoticeMessage;
+/** A mod removed chat: CLEARMSG (one message) or CLEARCHAT (one user, or everyone). */
+export type ClearMessage = {
+  kind: "clear";
+  login: string | null;
+  msgId: string | null;
+};
+
+export type ParsedMessage = ChatMessage | NoticeMessage | ClearMessage;
 
 /** IRCv3 tag values escape a few characters; undo that. */
 const UNTAG: Record<string, string> = { s: " ", ":": ";", r: "\r", n: "\n", "\\": "\\" };
@@ -58,6 +72,14 @@ export function parse(raw: string): ParsedMessage | null {
     };
   }
 
+  // needs twitch.tv/commands, which irc.ts already requests
+  const cleared = rest.match(/^:tmi\.twitch\.tv (CLEARMSG|CLEARCHAT) #[^ ]+(?: :(\S+))?/);
+  if (cleared) {
+    return cleared[1] === "CLEARMSG"
+      ? { kind: "clear", login: tags["login"] || null, msgId: tags["target-msg-id"] || null }
+      : { kind: "clear", login: cleared[2]?.toLowerCase() || null, msgId: null };
+  }
+
   const m = rest.match(/^:([^!]+)![^ ]+ PRIVMSG #[^ ]+ :([\s\S]*)$/);
   if (!m) return null;
 
@@ -73,5 +95,17 @@ export function parse(raw: string): ParsedMessage | null {
     msg: body.replace(INVISIBLE, "").trim(),
     mod: tags["mod"] === "1" || /broadcaster|moderator/.test(badges),
     glyphs: extractBalloons(body, tags["emotes"] ?? "", CONFIG.balloonPerMessage),
+    color: readableColor(tags["color"] ?? ""),
+    ...feedBody(m[2]!, tags["emotes"] ?? ""),
   };
+}
+
+/**
+ * /me arrives wrapped as \u0001ACTION …\u0001, and Twitch indexes its emotes
+ * from the inner text, so the wrapper comes off before the split.
+ */
+function feedBody(raw: string, emotes: string): { parts: ChatPart[]; action: boolean } {
+  const me = /^\u0001ACTION ([\s\S]*?)\u0001?$/.exec(raw);
+  const body = (me ? me[1]! : raw).replace(/[\r\n]/g, "");
+  return { parts: chatParts(body, emotes), action: !!me };
 }
