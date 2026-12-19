@@ -1,6 +1,6 @@
 "use client";
 
-import { CLIP_PIP, HUD_LANES, POE_ZONES, chillZones, type Rect, type Zone } from "@/design/stage";
+import { AWAY_ZONES, CLIP_PIP, HUD_LANES, POE_ZONES, SUPPORT_SPOT, chillZones, type Rect, type Zone } from "@/design/stage";
 import s from "../overlay.module.css";
 
 /**
@@ -20,11 +20,16 @@ export function Zones({
   /** `?support=x,y` on this source, if any */
   support: { x: number; y: number } | null;
 }) {
-  const zones: Zone[] = [...(chill ? chillZones(banner) : POE_ZONES)];
+  const zones: Zone[] = [...(chill ? chillZones(banner) : scene ? [...POE_ZONES, ...AWAY_ZONES] : POE_ZONES)];
   // Banners come and go, so a moved one gets a box to aim the param with.
   if (banner && !chill) zones.push({ label: "alert banner", rect: banner });
   if (scene) {
     zones.push({ label: "clip pip", rect: chill ? CLIP_PIP.chill : CLIP_PIP.away });
+    if (support) {
+      // this source's card, moved by the URL from its default box
+      const [, , w, h] = SUPPORT_SPOT.away;
+      zones.push({ label: "support card (?support=)", rect: [support.x, support.y, w, h] });
+    }
   } else if (support) {
     // an exact box, unlike the default below: the URL pins this source's card
     const [, , w, h] = HUD_LANES.support;

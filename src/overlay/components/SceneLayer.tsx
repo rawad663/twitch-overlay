@@ -2,28 +2,18 @@
 
 import { useEffect, useRef } from "react";
 import type { SceneStatus } from "../engine/types";
-import { PROMPT_MS, chillCommands, promptsFor } from "../engine/prompts";
+import { PROMPT_MS, sceneCommands, scenePrompts } from "../engine/prompts";
 import { useRotation } from "../hooks/useRotation";
 import s from "../overlay.module.css";
 
 /** The rotating prompt, crossfaded so nothing ever pops. */
-function Prompt({
-  mode,
-  chill,
-  hushed,
-  clipsOn,
-}: {
-  mode: string;
-  chill: boolean;
-  hushed: boolean;
-  clipsOn: boolean;
-}) {
-  const prompts = promptsFor(mode, chill, clipsOn);
+function Prompt({ chill, hushed, clipsOn }: { chill: boolean; hushed: boolean; clipsOn: boolean }) {
+  const prompts = scenePrompts(clipsOn);
   const { i, out } = useRotation(prompts.length, PROMPT_MS);
 
   return (
-    <div className={`${s.scPrompt} ${chill ? s.chillPrompt : ""} ${hushed ? s.hushed : ""}`}>
-      <div className={s.scPromptLabel}>{chill ? "Try it in chat" : "While you wait"}</div>
+    <div className={`${s.scPrompt} ${chill ? s.chillPrompt : s.awayPrompt} ${hushed ? s.hushed : ""}`}>
+      <div className={s.scPromptLabel}>Try it in chat</div>
       <div
         className={`${s.scPromptText} ${out ? s.out : ""}`}
         dangerouslySetInnerHTML={{ __html: prompts[i] ?? "" }}
@@ -39,7 +29,6 @@ function Prompt({
  */
 export function SceneLayer({
   status,
-  mode,
   chill,
   guideOn,
   clipsOn,
@@ -47,7 +36,6 @@ export function SceneLayer({
   onCanvas,
 }: {
   status: SceneStatus;
-  mode: string;
   chill: boolean;
   guideOn: boolean;
   clipsOn: boolean;
@@ -94,29 +82,26 @@ export function SceneLayer({
           </>
         )}
 
-        {/* In chill the key remounts the lines each time the cards step aside,
-            so every pass starts at the first and runs its three in order. */}
+        {/* The key remounts the lines each time the cards step aside, so
+            every pass starts at the first and runs them in order. */}
         <Prompt
-          key={chill && guideOn ? "cards" : "lines"}
-          mode={mode}
+          key={guideOn ? "cards" : "lines"}
           chill={chill}
-          hushed={(chill && guideOn) || clipPlaying}
+          hushed={guideOn || clipPlaying}
           clipsOn={clipsOn}
         />
 
-        {chill && (
-          <div className={`${s.scGuide} ${guideOn ? s.on : ""}`}>
-            <div className={s.scGuideLabel}>Chat commands</div>
-            <div className={s.scGuideList}>
-              {chillCommands(clipsOn).map((c) => (
-                <div key={c.c} className={s.cmd}>
-                  <span className={s.c}>{c.c}</span>
-                  <span className={s.d}>{c.d}</span>
-                </div>
-              ))}
-            </div>
+        <div className={`${s.scGuide} ${chill ? "" : s.awayGuide} ${guideOn ? s.on : ""}`}>
+          <div className={s.scGuideLabel}>Chat commands</div>
+          <div className={s.scGuideList}>
+            {sceneCommands(clipsOn).map((c) => (
+              <div key={c.c} className={s.cmd}>
+                <span className={s.c}>{c.c}</span>
+                <span className={s.d}>{c.d}</span>
+              </div>
+            ))}
           </div>
-        )}
+        </div>
       </div>
     </div>
   );

@@ -140,6 +140,17 @@ async function main() {
     const hudGone = await page.$('[class*="strip"]');
     check(`scene ?mode=${mode} does not draw the HUD`, hudGone === null);
 
+    // the lounge's shape: chat and the command cards in the right column (AWAY_CHAT), clear of the HUD's banner
+    const awayChat = await page.locator('[class*="chatPanel"]').boundingBox().catch(() => null);
+    const awayLines = await page.$$eval('[class*="chatLine"]', (els) => els.length);
+    check(`scene ?mode=${mode} has live chat in its column`, awayLines > 0 && !!awayChat && Math.abs(awayChat.x - 1250) < 2 && Math.abs(awayChat.y - 200) < 2 && awayChat.x >= 1240, `${awayLines} lines`);
+    const awayCards = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => ['!rain', '!balloons', '!fate', '!wave'].every(c => cards.some(card => card.textContent.includes(c))) && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 1160 && r.right <= 1901 && r.bottom <= 1030; }));
+    check(`scene ?mode=${mode} shows the command cards under its chat`, awayCards);
+    await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
+    await page.waitForTimeout(900);
+    const awaySup = await page.locator('[class*="support"]').first().boundingBox();
+    check(`scene ?mode=${mode} has its own support card, bottom left`, !!awaySup && Math.abs(awaySup.x - 100) < 2 && Math.abs(awaySup.y - 870) < 2, awaySup ? `x${Math.round(awaySup.x)} y${Math.round(awaySup.y)}` : 'none');
+
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", `${mode}.png`) });
     await page.close();
   }
@@ -176,6 +187,11 @@ async function main() {
     const chatBox = await page.locator('[class*="chatPanel"]').boundingBox();
     check("lounge chat panel fills from chat, in its lane", chat > 0 && !!chatBox && Math.abs(chatBox.x - 1160) < 2 && Math.abs(chatBox.y - 310) < 2 && Math.abs(chatBox.height - 530) < 2, `${chat} lines`);
 
+    await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
+    await page.waitForTimeout(900);
+    const chillSup = await page.locator('[class*="support"]').first().boundingBox();
+    check('lounge support card sits in the corner the camera leaves free', !!chillSup && Math.abs(chillSup.x - 12) < 2 && Math.abs(chillSup.y - 894) < 2, chillSup ? `x${Math.round(chillSup.x)} y${Math.round(chillSup.y)}` : 'none');
+
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", "chill.png") });
     await page.close();
   }
@@ -186,8 +202,8 @@ async function main() {
     await page.goto(url("?mode=chill&guide=1&demo=1"), { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
     const zones = await page.$$('[class*="zone"]');
-    // 5 CHILL_ZONES + clip pip — chill is a scene, so Zones.tsx appends the pip
-    check("?guide=1 draws the chill keep-out boxes", zones.length === 6, `${zones.length} boxes`);
+    // 6 CHILL_ZONES + clip pip — chill is a scene, so Zones.tsx appends the pip
+    check("?guide=1 draws the chill keep-out boxes", zones.length === 7, `${zones.length} boxes`);
     await page.close();
   }
 
@@ -505,6 +521,8 @@ async function main() {
     const [h3, s3] = [await chips(hud), await chips(soon)];
     check("HUD stands down once the away scene is confirmed on air", /HUD✕ another source has the clips/.test(r3), r3.slice(0, 120));
     check("confirmed scene: one !clip plays exactly once, on the away scene", s3 === 1 && h3 === 0, `HUD ${h3} · away ${s3}`);
+    // the support card follows the same hand-off, or there would be two on screen
+    check("HUD hands its support card to the away scene on air", (await hud.locator('[class*="support"]').first().evaluate(el => getComputedStyle(el).opacity)) === "0");
 
     const r4 = await runTest("!wave");
     check("tester says !wave is lounge-only", /lounge/.test(r4), r4.slice(0, 120));

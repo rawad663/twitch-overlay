@@ -57,7 +57,8 @@ import { Poll } from "./components/Poll";
 import { Oracle } from "./components/Oracle";
 import { Zones } from "./components/Zones";
 import { SceneLayer } from "./components/SceneLayer";
-import { CHILL_PROMPTS, chillPrompts } from "./engine/prompts";
+import { SUPPORT_SPOT } from "@/design/stage";
+import { SCENE_PROMPTS, scenePrompts } from "./engine/prompts";
 import { ChatPanel } from "./components/ChatPanel";
 import { useChatFeed } from "./hooks/useChatFeed";
 import { useChatBadges } from "./hooks/useChatBadges";
@@ -115,7 +116,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const tallies = useTallies(settings.tallyDefs);
   const chatFeed = useChatFeed();
   const feedChat = chatFeed.take;
-  const chatBadges = useChatBadges({ token, clientId }, chill && !demo);
+  const chatBadges = useChatBadges({ token, clientId }, scene && !demo);
   const { cooldown, cooldownLeft } = useCooldowns();
   const loot = useLoot();
   const [sceneVisible, setSceneVisible] = useState(true);
@@ -123,7 +124,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const [visKnown, setVisKnown] = useState(false);
   const where: SourceView = chill ? "chill" : scene ? "away" : "hud";
   /* The HUD is layered over the away scene in OBS, so while brb / soon / afk
-     is up both sources are on air. The HUD stands down then and the moon's
+     is up both sources are on air. The HUD stands down then and the scene's
      pip takes clips; otherwise two cards would play with doubled audio. */
   const [awayUp, setAwayUp] = useState(false);
   /* …and the dock is not the only way an away scene gets on air: an OBS scene
@@ -166,6 +167,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const cards = useSupportCards(settings, labNow);
   const { replace: replaceCards, show: showCard, next: nextCard, snapshot: cardSnapshot } = cards;
   const cardsOn = cards.library.on;
+  // the away scene under the HUD shows its own card while it is on air
+  const cardYields = !scene && (awayUp || sceneOnAir);
   const [cardRev, setCardRev] = useState(0);
   const cardUrls = useCardImageUrls(cardSrcs(cards.library.cards), { token, clientId }, cardRev);
 
@@ -190,7 +193,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const afkReasonRef = useRef(settings.afkReason);
   afkReasonRef.current = settings.afkReason;
   // set in the effect below, read when the scene mounts
-  const promptLinesRef = useRef(CHILL_PROMPTS.length);
+  const promptLinesRef = useRef(SCENE_PROMPTS.length);
 
   const [director] = useState(() => new Director((cue) => sound.play(cue)));
   const [balloons] = useState(() => new BalloonField());
@@ -282,7 +285,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   }, [settings.afkReason]);
 
   useEffect(() => {
-    promptLinesRef.current = chillPrompts(clips.clipsOn).length;
+    promptLinesRef.current = scenePrompts(clips.clipsOn).length;
     sceneRef.current?.setPromptLines(promptLinesRef.current);
   }, [clips.clipsOn]);
 
@@ -425,7 +428,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   );
 
   /* ── !so ──
-     Goes wherever clips go right now (HUD over gameplay, the moon when an
+     Goes wherever clips go right now (HUD over gameplay, the scene's chat column when an
      away / lounge source is on air), claimed so exactly one source looks the
      channel up, plays the clip and posts the line. */
   const clipOwner = useLatest({
@@ -583,19 +586,19 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         chill,
         deps: () => depsRef.current,
         scene: () => sceneRef.current,
-        chat: chill ? feedChat : undefined,
+        chat: scene ? feedChat : undefined,
       });
     }
 
     const irc = new Irc((m) => {
-      // only the lounge shows chat; the HUD sits over a game that has its own
-      if (chill) feedChat(m);
+      // only the scenes show chat; the HUD sits over a game that has its own
+      if (scene) feedChat(m);
       const r = handle(m, depsRef.current);
       if (r && m.kind === "chat") void Promise.resolve(r).then((o) => tellViewer(m, o));
     }, setIrcStatus);
     irc.connect();
     return () => irc.destroy();
-  }, [demo, chill, depsRef, tellViewer, feedChat]);
+  }, [demo, chill, scene, depsRef, tellViewer, feedChat]);
 
   useEffect(() => {
     if (demo || !bus) return;
@@ -790,12 +793,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       totals: scene ? undefined : totals,
       clipPlays: clips.clipPlays,
       clip: clips.snapshot,
-      card: scene ? undefined : cardSnapshot(!cardsOn),
+      card: scene ? undefined : cardSnapshot(!cardsOn || cardYields),
       visible: sceneVisible,
       visibleKnown: visKnown,
     };
     bus.send("hello", payload);
-  }, [bus, scene, mode, demo, ircStatus, esStatus, followNotice, labNotice, notice, token, clientId, chill, t0, tallies.counts, poll.poll, settings, totals, clips.clipPlays, clips.snapshot, cardSnapshot, cardsOn, sceneVisible, visKnown]);
+  }, [bus, scene, mode, demo, ircStatus, esStatus, followNotice, labNotice, notice, token, clientId, chill, t0, tallies.counts, poll.poll, settings, totals, clips.clipPlays, clips.snapshot, cardSnapshot, cardsOn, cardYields, sceneVisible, visKnown]);
 
   useEffect(() => {
     if (!bus) return;
@@ -855,15 +858,6 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
             <Goals totals={totals} settings={settings} suppressed={bannerActive || pollOn} />
             <Poll poll={poll.poll} />
             <LootLayer drops={loot.drops} />
-            <SupportCard
-              card={cards.card}
-              urls={cardUrls}
-              seconds={cards.library.paused ? 0 : cards.library.seconds}
-              x={params.support?.x ?? cards.library.x}
-              y={params.support?.y ?? cards.library.y}
-              show={cards.library.on}
-              showKey={cards.showKey}
-            />
           </>
         )}
 
@@ -872,7 +866,6 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         {scene && (
           <SceneLayer
             status={sceneStatus ?? IDLE_STATUS}
-            mode={mode}
             chill={chill}
             guideOn={guideOn}
             clipsOn={clips.clipsOn}
@@ -881,7 +874,20 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
           />
         )}
 
-        {chill && <ChatPanel lines={chatFeed.lines} badges={chatBadges} hushed={!!clips.playing} />}
+        {scene && <ChatPanel lines={chatFeed.lines} badges={chatBadges} hushed={!!clips.playing} away={!chill} />}
+
+        {/* Every source has a card. A scene source puts it in its own spot (the
+            dock's x/y frames the HUD around the gameplay camera); the HUD hands
+            it over whenever an away scene is on air under it, or there'd be two. */}
+        <SupportCard
+          card={cards.card}
+          urls={cardUrls}
+          seconds={cards.library.paused ? 0 : cards.library.seconds}
+          x={params.support?.x ?? (scene ? SUPPORT_SPOT[chill ? "chill" : "away"][0] : cards.library.x)}
+          y={params.support?.y ?? (scene ? SUPPORT_SPOT[chill ? "chill" : "away"][1] : cards.library.y)}
+          show={cards.library.on && !cardYields}
+          showKey={cards.showKey}
+        />
 
         <ClipPlayer
           key={clips.playing?.startedAt ?? "idle"}

@@ -209,7 +209,8 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
   }
 
   if (c === "wave" || c === "heart" || c === "moon") {
-    if (!deps.chill) return no(c, "lounge (?mode=chill) only — ignored here");
+    // the sky lives on the scene sources; over gameplay there is none to draw in
+    if (deps.where === "hud") return no(c, "lounge and away scenes only — ignored over gameplay");
     const left =
       c === "wave"
         ? 0

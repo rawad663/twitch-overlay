@@ -5,7 +5,7 @@ import type { ChatLine } from "../chat/feed";
 import s from "../overlay.module.css";
 
 /**
- * Live chat in the lounge's right column. Everything renders as React text —
+ * Live chat in the right column of the lounge and away scenes. Everything renders as React text —
  * chat never goes near innerHTML — and emote ids were checked by the parser
  * before they reach a URL. Held down while a clip plays over the same spot.
  */
@@ -13,13 +13,16 @@ export function ChatPanel({
   lines,
   badges,
   hushed,
+  away,
 }: {
   lines: readonly ChatLine[];
   badges: BadgeMap;
   hushed: boolean;
+  /** the away scene's column (AWAY_CHAT) rather than the lounge's */
+  away: boolean;
 }) {
   return (
-    <div className={`${s.chatPanel} ${hushed ? s.hushed : ""}`}>
+    <div className={`${s.chatPanel} ${away ? s.awayChat : ""} ${hushed ? s.hushed : ""}`}>
       <div className={s.chatHead}>Live chat</div>
       <div className={s.chatLines}>
         {lines.map((l) => (

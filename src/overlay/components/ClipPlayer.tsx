@@ -10,7 +10,7 @@ import s from "../overlay.module.css";
 const FADE_MS = 400;
 
 /**
- * 16:9 card: over the moon on scene sources, under the lab card on the HUD.
+ * 16:9 card: mid-chat on scene sources, under the lab card on the HUD.
  * A bare <video> with no controls rather than Twitch's embed — see
  * `twitch/clipVideo.ts` for why. Title is React text: clip titles are
  * viewer-written and never go near dangerouslySetInnerHTML.
