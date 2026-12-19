@@ -27,6 +27,12 @@ export type ChatDeps = {
   /** count mood words and discard them */
   vibe: (msg: string) => void;
   /** unicode emoji / Twitch emotes as rising glyphs — never the chat text */
+  /**
+   * True on a HUD while an away scene is up or on air under it: that source
+   * draws the banner, balloons, rain and loot then, so the HUD stands back
+   * rather than doubling them. Always false on a scene source.
+   */
+  handsOff: () => boolean;
   /** emoji and emotes from a chat message, at most balloonPerMessage of them */
   balloons: (glyphs: BalloonGlyph[]) => void;
   /** `!balloons` — a whole burst, spread across the width and over a second or so */
@@ -159,7 +165,7 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
   deps.star(m.login, m.user);
   deps.vibe(m.msg);
   // before bits/commands so `!fate 🔥` still floats the fire
-  if (m.glyphs.length) deps.balloons(m.glyphs);
+  if (m.glyphs.length && !deps.handsOff()) deps.balloons(m.glyphs);
 
   if (m.bits) deps.alerts.cheer(m.user, m.bits);
 
@@ -183,15 +189,15 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
     if (left) return waiting(c, `cooling down for ${m.user}`, left);
     if (c === "fate") deps.fate(m.user);
     else deps.fatePoe(m.user);
-    return ok(c, deps.where === "away" ? "rolled (banner shows on the HUD layered above)" : "rolled — banner queued");
+    return ok(c, deps.handsOff() ? "rolled — the away scene shows the banner" : "rolled — banner queued");
   }
 
   if (c === "balloons" || c === "balloon" || c === "loot" || c === "rain") {
-    // the away scene sits UNDER the HUD in OBS — drawing here too would double it
-    if (deps.where === "away") return ok(c, "shows on the HUD layered above");
+    // the away scene under this HUD draws it — drawing here too would double it
+    if (deps.handsOff()) return ok(c, "shows on the away scene (on air under the HUD)");
     if (c === "loot") {
       // the lounge's left side is the camera circle; there's no "ground" to drop on
-      if (deps.where !== "hud") return no(c, "over gameplay (HUD) only");
+      if (deps.where === "chill") return no(c, "HUD and away scene only — no room in the lounge");
       const g = gate(deps, c, m.login, CONFIG.lootCooldown, CONFIG.lootChatCooldown);
       if (g.left) return waiting(c, g.shared ? "chat-wide cooldown" : `cooling down for ${m.user}`, g.left);
       return ok(c, `dropped ${describeLoot(deps.loot(m.user))}`);

@@ -57,7 +57,7 @@ import { Poll } from "./components/Poll";
 import { Oracle } from "./components/Oracle";
 import { Zones } from "./components/Zones";
 import { SceneLayer } from "./components/SceneLayer";
-import { SUPPORT_SPOT } from "@/design/stage";
+import { AWAY_LOOT, HUD_LANES, SUPPORT_SPOT, type Rect } from "@/design/stage";
 import { SCENE_PROMPTS, scenePrompts } from "./engine/prompts";
 import { ChatPanel } from "./components/ChatPanel";
 import { useChatFeed } from "./hooks/useChatFeed";
@@ -118,7 +118,9 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const feedChat = chatFeed.take;
   const chatBadges = useChatBadges({ token, clientId }, scene && !demo);
   const { cooldown, cooldownLeft } = useCooldowns();
-  const loot = useLoot();
+  // the away scene drops loot in its open middle, beside its banner rather than under it
+  const lootAvoid = useMemo((): readonly Rect[] => (scene ? [params.banner ?? HUD_LANES.banner] : []), [scene, params.banner]);
+  const loot = useLoot(scene ? AWAY_LOOT : HUD_LANES.loot, lootAvoid);
   const [sceneVisible, setSceneVisible] = useState(true);
   // true once OBS has actually reported visibility (see HelloPayload.visibleKnown)
   const [visKnown, setVisKnown] = useState(false);
@@ -167,8 +169,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const cards = useSupportCards(settings, labNow);
   const { replace: replaceCards, show: showCard, next: nextCard, snapshot: cardSnapshot } = cards;
   const cardsOn = cards.library.on;
-  // the away scene under the HUD shows its own card while it is on air
-  const cardYields = !scene && (awayUp || sceneOnAir);
+  /* While an away scene is up (or OBS confirms one on air), it draws the
+     banner, poll, balloons, rain, loot and support card itself, so it works
+     with or without this HUD layered over it. The HUD stands back then, or
+     the layered setup would show everything twice. */
+  const hudYields = !scene && (awayUp || sceneOnAir);
+  const handsOff = useLatest(hudYields);
   const [cardRev, setCardRev] = useState(0);
   const cardUrls = useCardImageUrls(cardSrcs(cards.library.cards), { token, clientId }, cardRev);
 
@@ -475,6 +481,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
     (): ChatDeps => ({
       chill,
       where,
+      handsOff: () => handsOff.current,
       ping,
       star: (login: string, name: string) => {
         ledger.star(login, name);
@@ -793,12 +800,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       totals: scene ? undefined : totals,
       clipPlays: clips.clipPlays,
       clip: clips.snapshot,
-      card: scene ? undefined : cardSnapshot(!cardsOn || cardYields),
+      card: scene ? undefined : cardSnapshot(!cardsOn || hudYields),
       visible: sceneVisible,
       visibleKnown: visKnown,
     };
     bus.send("hello", payload);
-  }, [bus, scene, mode, demo, ircStatus, esStatus, followNotice, labNotice, notice, token, clientId, chill, t0, tallies.counts, poll.poll, settings, totals, clips.clipPlays, clips.snapshot, cardSnapshot, cardsOn, cardYields, sceneVisible, visKnown]);
+  }, [bus, scene, mode, demo, ircStatus, esStatus, followNotice, labNotice, notice, token, clientId, chill, t0, tallies.counts, poll.poll, settings, totals, clips.clipPlays, clips.snapshot, cardSnapshot, cardsOn, hudYields, sceneVisible, visKnown]);
 
   useEffect(() => {
     if (!bus) return;
@@ -856,8 +863,6 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
             <LabCard active={activeLab} settings={settings} />
             <Strip moon={moon} defs={settings.tallyDefs} counts={tallies.counts} hit={tallies.hit} />
             <Goals totals={totals} settings={settings} suppressed={bannerActive || pollOn} />
-            <Poll poll={poll.poll} />
-            <LootLayer drops={loot.drops} />
           </>
         )}
 
@@ -885,7 +890,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
           seconds={cards.library.paused ? 0 : cards.library.seconds}
           x={params.support?.x ?? (scene ? SUPPORT_SPOT[chill ? "chill" : "away"][0] : cards.library.x)}
           y={params.support?.y ?? (scene ? SUPPORT_SPOT[chill ? "chill" : "away"][1] : cards.library.y)}
-          show={cards.library.on && !cardYields}
+          show={cards.library.on && !hudYields}
           showKey={cards.showKey}
         />
 
@@ -897,9 +902,19 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
           onDuration={clips.retime}
         />
 
-        {/* Chill has no HUD layered over it, so the banner comes back here —
-            moved right to clear the camera frame. */}
-        {(!scene || chill) && <Oracle evt={banner} lowered={pollOn} chill={chill} at={params.banner} />}
+        {/* Over the sky. The lounge has no lane for either; the away scene
+            draws its own while the HUD stands back. */}
+        {!chill && !hudYields && (
+          <>
+            <Poll poll={poll.poll} />
+            <LootLayer drops={loot.drops} />
+          </>
+        )}
+
+        {/* Every source shows its banner — the lounge moved right to clear the
+            camera, the away scene in the HUD's own lane — except a HUD that's
+            handed off to an away scene on air under it. */}
+        {!hudYields && <Oracle evt={banner} lowered={pollOn} chill={chill} at={params.banner} />}
 
         {/* After SceneLayer so querySelector("canvas") still hits the sky. */}
         <BalloonLayer field={balloons} />

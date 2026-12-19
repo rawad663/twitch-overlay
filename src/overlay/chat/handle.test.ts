@@ -8,6 +8,7 @@ function makeDeps(over: Partial<ChatDeps> = {}): ChatDeps {
   return {
     chill: false,
     where: "hud",
+    handsOff: () => false,
     ping: vi.fn(),
     star: vi.fn(),
     vibe: vi.fn(),
@@ -246,12 +247,25 @@ describe("handle — !balloons and !loot", () => {
     expect(d.balloonBurst).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves both to the HUD on an away source, which sits under it", () => {
+  it("floats and drops on an away source too — it may have no HUD over it", () => {
     const d = makeDeps({ chill: false, where: "away" });
     handle(chat("!balloons"), d);
     handle(chat("!loot"), d);
+    expect(d.balloonBurst).toHaveBeenCalledTimes(1);
+    expect(d.loot).toHaveBeenCalledWith("wick");
+  });
+
+  it("stands the HUD back while an away scene draws them under it", () => {
+    const d = makeDeps({ handsOff: () => true });
+    for (const line of ["!balloons", "!rain", "!loot"]) {
+      expect(handle(chat(line), d)).toMatchObject({ ok: true, text: expect.stringMatching(/away scene/) });
+    }
+    handle(chat("nice 🎉"), d);
     expect(d.balloonBurst).not.toHaveBeenCalled();
+    expect(d.rain).not.toHaveBeenCalled();
     expect(d.loot).not.toHaveBeenCalled();
+    expect(d.balloons).not.toHaveBeenCalled();
+    expect(handle(chat("!fate"), d)).toMatchObject({ ok: true, text: expect.stringMatching(/away scene shows the banner/) });
   });
 
   it("rains the default count on a bare !rain, and the asked count otherwise", () => {
@@ -262,17 +276,17 @@ describe("handle — !balloons and !loot", () => {
     expect(vi.mocked(d.rain).mock.calls.map((c) => c[0])).toEqual([CONFIG.rainDefault, 7, CONFIG.rainMaxCount]);
   });
 
-  it("rains in the lounge, but leaves it to the HUD on an away source", () => {
+  it("rains in the lounge and on an away source", () => {
     const lounge = makeDeps({ chill: true, where: "chill" });
     handle(chat("!rain"), lounge);
     expect(lounge.rain).toHaveBeenCalledTimes(1);
 
     const away = makeDeps({ chill: false, where: "away" });
-    expect(handle(chat("!rain"), away)).toMatchObject({ ok: true, text: "shows on the HUD layered above" });
-    expect(away.rain).not.toHaveBeenCalled();
+    expect(handle(chat("!rain"), away)).toMatchObject({ ok: true, text: `${CONFIG.rainDefault} divine orbs` });
+    expect(away.rain).toHaveBeenCalledTimes(1);
   });
 
-  it("drops loot on the HUD only", () => {
+  it("drops loot on the HUD and the away scene, not the lounge", () => {
     const hud = makeDeps();
     expect(handle(chat("!loot"), hud)).toMatchObject({ ok: true, text: "dropped normal: Rusted Sword" });
     expect(hud.loot).toHaveBeenCalledWith("wick");
