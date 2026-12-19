@@ -86,13 +86,11 @@ export function startDemo({
   once(2500, () => deps().fate(pick(NAMES)));
   every(16000, () => deps().fate(pick(NAMES)));
 
-  if (chill) {
-    every(11000, () => scene()?.wave(pick(NAMES)));
-    every(7000, () => {
-      const r = scene()?.recent;
-      if (r?.length) scene()?.bloom(pick(r));
-    });
-  }
+  every(11000, () => scene()?.wave(pick(NAMES)));
+  every(7000, () => {
+    const r = scene()?.recent;
+    if (r?.length) scene()?.bloom(pick(r));
+  });
 
   every(21000, () => deps().alerts.welcome(pick(NAMES)));
   every(27000, () => deps().alerts.sub(pick(NAMES), 1));

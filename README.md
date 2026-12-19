@@ -24,7 +24,7 @@ All URLs are from `https://rawad663.github.io/twitch-overlay/`.
    ```
    https://rawad663.github.io/twitch-overlay/
    ```
-2. **Away scene** — second Browser Source, same size, layered **under** the HUD. Showing this source starts a fresh timer.
+2. **Away scene** — second Browser Source, same size, layered **under** the HUD. Showing this source starts a fresh timer. It has the lounge's layout without the camera: a small moon top left, the title and timer down the left with the session goals and a support card under them, and on the right live chat with the command cards under it.
    ```
    https://rawad663.github.io/twitch-overlay/?mode=brb
    ```
@@ -66,7 +66,7 @@ For phone or remote control, use the `!brb` / `!soon` / `!afk` / `!back` chat co
 | `demo=1` | Force fake chat/alerts |
 | `guide=1` | Draw the keep-out boxes |
 | `banner=x,y` / `banner=x,y,w` | Move this source's alert banner — see [Moving the alert banner](#moving-the-alert-banner) |
-| `support=1200,300` | HUD only: put the support card's top-left at that stage position on this source, instead of the dock's spot. See [Support cards](#support-cards) |
+| `support=1200,300` | Put the support card's top-left at that stage position on this source, instead of its default spot. Any mode. See [Support cards](#support-cards) |
 | `token=` / `client_id=` | Follow alerts and lifetime totals. Stays in the OBS URL, never in the repo |
 | `volume=0.5` | Alert volume 0–1 |
 | `mute=1` | Mute sounds |
@@ -100,9 +100,9 @@ Two HUD sources with different `banner=` values are two HUD copies, each with it
 | `!rain [count]` | Rains divine orbs down from the top, spread across the whole width — 50 by default, `!rain 30` for 30, at most 100 per command. No cooldown — at most 100 orbs on screen. The art is `public/fun/divine-orb.png`; if it fails to load, plain glowing orbs fall instead |
 | `!loot` | **HUD only** — drops a PoE2-style item tooltip with the viewer's name in the open ground left of the banner: rarity, item level, requirements, implicit, and rolled prefixes/suffixes with their tiers (uniques get flavour text; some drops are corrupted). The newest stays open and older ones fold to their ground label. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
 | `!1` / `!2` | Vote in an open poll |
-| `!wave` | **Chill only** — comet across the sky with your name. No cooldown (at most 6 comets on screen) |
-| `!heart` | **Chill only** — bloom your own star |
-| `!moon` | **Chill only** — nudge the chat-energy ring |
+| `!wave` | **Lounge and away scenes** — comet across the sky with your name. No cooldown (at most 6 comets on screen) |
+| `!heart` | **Lounge and away scenes** — bloom your own star |
+| `!moon` | **Lounge and away scenes** — nudge the chat-energy ring |
 | `!clip` | Play the least-shown clip from the dock library. Over gameplay (the HUD) subs, mods and Rawad can; on the away / lounge scene anyone can. Mods and Rawad have no cooldown; subs wait 1 minute, everyone else 15 |
 | `!lab` | Today's lab, answered in chat (shared 15s cooldown) |
 
@@ -131,14 +131,14 @@ When a command is held by a cooldown, the viewer gets a reply in chat under thei
 
 | Command | HUD (gameplay) | Away (brb / soon / afk) | Lounge (`?mode=chill`) |
 |---|---|---|---|
-| `!clip` | subs, mods and Rawad, unless an away scene is on air | anyone, over the moon | anyone, over the chat |
-| `!so <channel>` | Rawad — plays on the HUD | plays over the moon | plays over the moon |
+| `!clip` | subs, mods and Rawad, unless an away scene is on air | anyone, over the chat | anyone, over the chat |
+| `!so <channel>` | Rawad — plays on the HUD | plays over the chat | plays over the chat |
 | `!lab` | replies in chat from whichever source is open | ← same | ← same |
 | `!fate` / `!fatepoe` | banner | via the HUD layered on top | banner |
 | `!balloons` | emoji float up | via the HUD layered on top | emoji float up |
 | `!rain` | divine orbs fall | via the HUD layered on top | divine orbs fall |
 | `!loot` | item tooltip | via the HUD layered on top | — |
-| `!wave` / `!heart` / `!moon` | — | — | yes |
+| `!wave` / `!heart` / `!moon` | — | yes | yes |
 | `!1` / `!2`, `!poll`, tallies | shown on the HUD | via the HUD | — |
 | `!brb` / `!soon` / `!afk` / `!back` | hands clips over | switches the scene | ignored |
 
@@ -154,7 +154,7 @@ Unicode emoji and Twitch emotes in chat float up from the bottom of the overlay 
 
 ## Clips
 
-The dock's **Clips** section holds a rotation of Twitch clip links. Chat types `!clip` to play the one shown least often, as a picture-in-picture card. During gameplay the HUD plays it top right, under the lab card, covering the minimap while it runs. On the AFK / BRB / starting-soon source it plays over the moon; on the lounge, over the chat panel. While `!brb` / `!soon` / `!afk` is up the HUD stands down, because it is layered over the away scene and the two would otherwise play together; `!back` hands clips back to the HUD.
+The dock's **Clips** section holds a rotation of Twitch clip links. Chat types `!clip` to play the one shown least often, as a picture-in-picture card. During gameplay the HUD plays it top right, under the lab card, covering the minimap while it runs. On the AFK / BRB / starting-soon source and the lounge it plays over the chat panel. While `!brb` / `!soon` / `!afk` is up the HUD stands down, because it is layered over the away scene and the two would otherwise play together; `!back` hands clips back to the HUD.
 
 Limits (in `CONFIG`): 15 minutes per viewer, 1 minute for subs; and for both, 2 minutes between any two clips and 8 per rolling hour. Mods and Rawad skip every one of those timers. `!clip` is ignored while a clip is already up, while a banner or poll is showing, when the library is empty, or when the dock rotation switch is off; the dock's **Commands** says which. The 2-minute and hourly limits are shared across sources.
 
@@ -164,23 +164,23 @@ Paste `clips.twitch.tv/…`, `twitch.tv/<chan>/clip/…`, or a bare slug. The HU
 
 ## Support cards
 
-A small card on the HUD, left of the camera by default, that rotates through reasons to subscribe. Manage it in the dock's **Support cards** section:
+A small card that rotates through reasons to subscribe. It shows on every source: on the HUD left of the camera by default, on the lounge in the bottom-left corner beside the camera circle, and on the away scene bottom left under the goals. While an away scene is up, the HUD layered over it hides its own card so there is only one. Manage it in the dock's **Support cards** section:
 
 - **Cards on / Pause / Next ›** — hide them all, hold the current card, or skip ahead. The line under the buttons says what's on air and when it changes.
-- **Seconds each, Left (x), Top (y)** — rotation speed and where the 320×176 card sits on the 1920×1080 stage. `?guide=1` draws the default spot.
+- **Seconds each, Left (x), Top (y)** — rotation speed and where the 320×176 card sits on the HUD's 1920×1080 stage. The lounge and away scenes keep their own spot (use `support=` to move it there). `?guide=1` draws the default spot.
 - **The list** — tick a card in or out of rotation, ▲▼ to reorder, **Show** to put it up now for one full turn (even if its schedule says no). Click a card to edit it.
 - **The editor** — a live preview of the real card, three layouts (*Tile*: one framed picture; *Art*: a picture fading in from the right; *Row*: up to three pictures with labels), kicker / title / body with length limits so nothing overflows (`**word**` is bold), an optional link line, and a schedule: every stream or lab nights (any, play or dev), weekdays, and a from/until date range. Lab nights follow the dock's lab for today, or the usual schedule when none is set.
 - **Pictures** come from the shipped library, your sub badges (once the dock has a Twitch connection), uploads, or any `https://` image link. Uploads are kept in this OBS profile only, so use **Copy backup** and keep the text somewhere safe; **Restore…** brings it back.
 
 Alert banners and polls open in the middle of the screen, so the card stays up through them.
 
-**A different spot per scene.** The dock's Left / Top is one position shared by every HUD source. To place the card differently in one OBS scene, give that scene its own HUD browser source and add `support=x,y` to its URL — the top-left corner on the 1920×1080 stage:
+**A different spot per scene.** The dock's Left / Top is one position shared by every HUD source. To place the card differently in one OBS scene, add `support=x,y` to that source's URL — the top-left corner on the 1920×1080 stage. It works on the lounge and away sources too. For a HUD, give that scene its own HUD browser source:
 
 ```
 https://rawad663.github.io/twitch-overlay/?support=1200,300
 ```
 
-That source ignores the dock's Left / Top; everything else (which card, rotation, on/off) still follows the dock. The value is clamped to the stage and a malformed one is ignored. `&guide=1` draws a box at the spot. Each such source is its own HUD copy, so this is the one case where the shared-HUD-scene advice under [OBS setup](#obs-setup) does not apply.
+That source ignores the dock's Left / Top (or its scene's default spot); everything else (which card, rotation, on/off) still follows the dock. The value is clamped to the stage and a malformed one is ignored. `&guide=1` draws a box at the spot. Each such source is its own HUD copy, so this is the one case where the shared-HUD-scene advice under [OBS setup](#obs-setup) does not apply.
 
 ## Tallies
 

@@ -117,34 +117,42 @@ describe("handle — open to everyone", () => {
   });
 
   it("lets a NON-MOD use the chill commands", () => {
-    const d = makeDeps({ chill: true });
+    const d = makeDeps({ chill: true, where: "chill" });
     handle(chat("!wave"), d);
     handle(chat("!heart"), d);
     expect(d.scene.wave).toHaveBeenCalledWith("wick");
     expect(d.scene.bloom).toHaveBeenCalledWith("wick");
   });
 
-  it("ignores the chill commands outside chill", () => {
+  it("ignores the sky commands over gameplay", () => {
     const d = makeDeps({ chill: false });
     handle(chat("!wave"), d);
     expect(d.scene.wave).not.toHaveBeenCalled();
   });
 
+  it("runs the sky commands on the away scene too", () => {
+    const d = makeDeps({ chill: false, where: "away" });
+    handle(chat("!wave"), d);
+    handle(chat("!heart"), d);
+    expect(d.scene.wave).toHaveBeenCalledWith("wick");
+    expect(d.scene.bloom).toHaveBeenCalledWith("wick");
+  });
+
   it("stops !moon one short of a full moon", () => {
-    const d = makeDeps({ chill: true, moonHeadroom: () => 1 });
+    const d = makeDeps({ chill: true, where: "chill", moonHeadroom: () => 1 });
     handle(chat("!moon"), d);
     // CONFIG.moonNudge is 3, but only 1 of headroom was available
     expect(d.ping).toHaveBeenCalledTimes(2); // 1 for the message + 1 nudge
   });
 
   it("honours the per-viewer cooldown on !heart", () => {
-    const d = makeDeps({ chill: true, cooldown: () => 5000 });
+    const d = makeDeps({ chill: true, where: "chill", cooldown: () => 5000 });
     handle(chat("!heart"), d);
     expect(d.scene.bloom).not.toHaveBeenCalled();
   });
 
   it("never cools !wave down — comets are capped on screen instead", () => {
-    const d = makeDeps({ chill: true, cooldown: () => 5000 });
+    const d = makeDeps({ chill: true, where: "chill", cooldown: () => 5000 });
     handle(chat("!wave"), d);
     handle(chat("!wave"), d);
     expect(d.scene.wave).toHaveBeenCalledTimes(2);
@@ -444,7 +452,7 @@ describe("handle — outcomes", () => {
     expect(names).toEqual(["fate"]);
   });
 
-  it("says the chill commands are lounge-only outside chill", () => {
+  it("says the sky commands are scenes-only over gameplay", () => {
     expect(handle(chat("!wave"), makeDeps())).toMatchObject({ ok: false, text: expect.stringMatching(/lounge/) });
   });
 

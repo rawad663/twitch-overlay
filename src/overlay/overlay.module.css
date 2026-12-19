@@ -793,11 +793,13 @@
   inset: 0;
 }
 
+/* the away scene's left side: the small moon in the corner above, then this,
+   then the goals — all left of the HUD's centred alert banner (x680) */
 .scStatus {
   position: absolute;
-  left: 150px;
-  top: 250px;
-  width: 850px;
+  left: 100px;
+  top: 340px;
+  width: 560px;
 }
 .scKicker {
   font-size: 15px;
@@ -812,7 +814,7 @@
   white-space: nowrap;
 }
 .scTitle {
-  font-size: 92px;
+  font-size: 84px;
   line-height: 0.94;
   font-weight: 700;
   color: var(--cream);
@@ -820,7 +822,7 @@
   text-shadow: 0 6px 40px rgba(0, 0, 0, 0.8);
 }
 .scTimer {
-  font-size: 128px;
+  font-size: 120px;
   line-height: 1;
   font-weight: 700;
   color: var(--cream);
@@ -852,9 +854,9 @@
 
 .scGoals {
   position: absolute;
-  left: 150px;
-  top: 872px;
-  width: 490px;
+  left: 100px;
+  top: 706px;
+  width: 520px;
 }
 .scGoals .goal {
   margin-bottom: 17px;
@@ -878,13 +880,23 @@
   box-shadow: 0 0 16px rgba(232, 163, 61, 0.8);
 }
 
+/* the line that runs while the command cards step aside, in their spot */
 .scPrompt {
   position: absolute;
-  left: 1150px;
-  top: 892px;
-  width: 650px;
-  text-align: right;
+  top: 936px;
+  text-align: center;
   transition: opacity 0.6s var(--ease);
+  /* it remounts as the cards leave, and a mount runs no transition */
+  animation: promptIn 0.6s var(--ease);
+}
+@keyframes promptIn {
+  from {
+    opacity: 0;
+  }
+}
+.awayPrompt {
+  left: 1160px;
+  width: 740px;
 }
 .scPromptLabel {
   font-size: 11px;
@@ -911,7 +923,7 @@
   opacity: 0;
   transform: translateY(-8px);
 }
-/* held down while a clip is up, so the prompt doesn't fight the card */
+/* held down while the cards (or a clip) are up, so the two never stack */
 .scPrompt.hushed {
   opacity: 0;
 }
@@ -935,21 +947,7 @@
 
 .chillPrompt {
   left: 1100px;
-  top: 936px;
   width: 760px;
-  text-align: center;
-  transition: opacity 0.6s var(--ease);
-  /* it remounts as the cards leave, and a mount runs no transition */
-  animation: promptIn 0.6s var(--ease);
-}
-@keyframes promptIn {
-  from {
-    opacity: 0;
-  }
-}
-/* held down while the full command list is up, so the two never stack */
-.chillPrompt.hushed {
-  opacity: 0;
 }
 
 /* live chat, from under the nameplate to just above the command cards (CHILL_CHAT in stage.ts).
@@ -970,6 +968,13 @@
   border-radius: 6px;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
   transition: opacity 0.6s var(--ease);
+}
+/* the away scene's column (AWAY_CHAT): right of the HUD's banner, under its lab lane */
+.chatPanel.awayChat {
+  left: 1250px;
+  top: 200px;
+  width: 620px;
+  height: 640px;
 }
 .chatPanel.hushed {
   opacity: 0;
@@ -1049,6 +1054,11 @@
   transition:
     opacity 0.6s var(--ease),
     transform 0.6s var(--ease);
+}
+/* away: centred under the away chat column, clear of the stage edge */
+.scGuide.awayGuide {
+  left: 1160px;
+  width: 740px;
 }
 .scGuide.on {
   opacity: 1;

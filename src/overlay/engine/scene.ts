@@ -5,7 +5,7 @@ import { Vibe } from "./vibe";
 import type { SessionLedger } from "./session";
 import type { Bloom, Dust, Mote, SceneStatus, Shot, Star } from "./types";
 import { drawFrame } from "./draw";
-import { CHILL_PROMPTS, PROMPT_MS } from "./prompts";
+import { SCENE_PROMPTS, PROMPT_MS } from "./prompts";
 
 export type SceneOptions = {
   chill: boolean;
@@ -64,7 +64,7 @@ export class Scene {
   private destroyed = false;
   private lastStatus = 0;
   private guideTimer: ReturnType<typeof setTimeout> | null = null;
-  private promptLines = CHILL_PROMPTS.length;
+  private promptLines = SCENE_PROMPTS.length;
   private bc: BroadcastChannel | null = null;
   private opts: SceneOptions;
 
@@ -91,16 +91,9 @@ export class Scene {
     this.moonR = moon.r;
 
     /* Away modes: the HUD source is layered on top, so nothing of ours may
-       land in its lanes — plus our own text blocks. Chill: no HUD is layered,
-       so the only keep-outs are the camera frame and our own copy. */
-    this.blocked = opts.chill
-      ? keepOut(true, opts.banner)
-      : [
-          ...keepOut(false, opts.banner),
-          [150, 240, 860, 320], // our own status block
-          [150, 860, 500, 170], // our own goal bars
-          [1140, 880, 670, 130], // our own prompt
-        ];
+       land in its lanes — plus our own blocks. Chill: no HUD is layered, so
+       the only keep-outs are the camera frame and our own copy. */
+    this.blocked = keepOut(opts.chill, opts.banner);
   }
 
   /* ── geometry ── */
@@ -362,7 +355,6 @@ export class Scene {
           off: Math.random() * 16,
         });
       }
-      this.showGuide();
     }
 
     try {
@@ -399,7 +391,7 @@ export class Scene {
       if (this.opts.mode === "brb") this.brb(min ?? undefined);
       else if (this.opts.mode === "soon") this.soon(min ?? undefined);
       else if (this.opts.mode === "afk") this.afk();
-      else if (this.chill) this.showGuide(); // replay the intro on entry
+      this.showGuide(); // the cards lead again on every entry
       this.paused = false;
       this.start();
     } else {
@@ -413,7 +405,6 @@ export class Scene {
    * rotating lines, then comes back — forever. Re-armed by setVisible().
    */
   showGuide() {
-    if (!this.chill) return;
     if (this.guideTimer) clearTimeout(this.guideTimer);
     this.guideOn = true;
     this.pushStatus(true);

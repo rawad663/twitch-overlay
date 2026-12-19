@@ -75,6 +75,17 @@ export function supportOverride(raw: string | null): { x: number; y: number } | 
 }
 
 /**
+ * Where the support card sits on a scene source unless `?support=` says
+ * otherwise. The dock's x/y frames the HUD around the gameplay camera, so it
+ * only applies there. Lounge: the bottom-left corner the camera circle leaves
+ * free. Away: bottom-left, under the goals.
+ */
+export const SUPPORT_SPOT = {
+  chill: [12, 894, 320, 176] as Rect,
+  away: [100, 870, 320, 176] as Rect,
+} as const;
+
+/**
  * Chill has no HUD layered over it, so it gets its own keep-out set. The
  * camera rect is the bounding SQUARE — the frame actually drawn is the circle
  * inscribed in it (see `cameraCircle`), and it must match `CONFIG.camera`.
@@ -102,6 +113,28 @@ export const CHILL_ZONES: readonly Zone[] = [
   { label: "live chat", rect: CHILL_CHAT },
   { label: "alert banner", rect: CHILL_BANNER },
   { label: "guide · prompt", rect: [1100, 866, 760, 164] },
+  { label: "support card (default)", rect: SUPPORT_SPOT.chill },
+];
+
+/**
+ * The away scene (brb / soon / afk) has the lounge's shape without a camera:
+ * the moon small in the top-left corner, the title and timer down the left
+ * with the session goals under them, and on the right the same column as the
+ * lounge — live chat, then the command cards. The HUD is layered on top, so
+ * the column starts right of its alert banner (which ends at x1240) and below
+ * the lab lane.
+ */
+export const AWAY_CHAT: Rect = [1250, 200, 620, 640];
+
+/** The command cards / rotating line under the away chat. */
+const AWAY_GUIDE: Rect = [1160, 866, 740, 164];
+
+export const AWAY_ZONES: readonly Zone[] = [
+  { label: "title · timer", rect: [100, 330, 560, 330] },
+  { label: "away goals", rect: [100, 700, 520, 140] },
+  { label: "live chat", rect: AWAY_CHAT },
+  { label: "guide · prompt", rect: AWAY_GUIDE },
+  { label: "support card (default)", rect: SUPPORT_SPOT.away },
 ];
 
 /** Room reserved under a moved banner's rod: three lines of copy plus the cloth's point. */
@@ -139,10 +172,8 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
 }
 
 /**
- * Picture-in-picture card. On the away scene it is centred on the moon:
- * 640×360 so a 16:9 clip sits inside the moon's glow without covering the
- * title stack or HUD. In chill it sits mid-way down the chat panel, which
- * hides while a clip plays.
+ * Picture-in-picture card. On the away scene and in chill it sits mid-way
+ * down the chat panel, which hides while a clip plays.
  *
  * On the HUD it hangs under the lab card, from the card's left edge to 24px
  * off the stage's right edge, at 16:9. The top leaves room for the title chip,
@@ -151,15 +182,16 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
  */
 export const CLIP_PIP = {
   hud: [1252, 252, 644, 362] as Rect,
-  away: [1040, 220, 640, 360] as Rect,
+  away: [1250, 345, 620, 349] as Rect,
   chill: [1160, 395, 640, 360] as Rect,
 } as const;
 
-/** The moon, which differs between the away scene and chill. */
+/** The moon: small on purpose, in the top-left corner, on both scenes. In
+ *  chill the camera is the bright thing; on the away scene the title is, and
+ *  the column belongs to chat either way. */
 export const MOON = {
-  away: { x: 1360, y: 400, r: 200 },
-  /** small on purpose, in the corner the camera circle leaves free: in chill
-   *  the camera is the bright thing and the column belongs to chat */
+  // in a little from the corner: brb / soon add a countdown ring outside the energy ring
+  away: { x: 150, y: 162, r: 64 },
   chill: { x: 120, y: 150, r: 64 },
 } as const;
 
@@ -180,7 +212,8 @@ export function cameraCircle(camera: readonly [number, number, number, number]) 
 /**
  * Blocked rects a star may not be placed inside, per mode. A moved banner
  * replaces chill's own lane, but on an away source it is added to the HUD's:
- * the poll shares that lane and stays where it was.
+ * the poll shares that lane and stays where it was. The HUD's support card
+ * isn't one: the HUD hands the card to the away scene while that is on air.
  *
  * Chill leaves the camera out: the frame is a circle, and blocking its whole
  * bounding square would empty the corners where the sky wraps round it. The
@@ -201,7 +234,7 @@ export function keepOut(chill: boolean, banner: Rect | null = null): readonly Re
     HUD_LANES.notice,
     HUD_LANES.banner,
     HUD_LANES.lab,
-    HUD_LANES.support,
+    ...AWAY_ZONES.map((z) => z.rect),
     CLIP_PIP.away,
   ];
   return banner ? [...lanes, banner] : lanes;
