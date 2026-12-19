@@ -75,7 +75,7 @@ Outside OBS the overlay auto-demos unless you pass `?live=1`. Saved dock setting
 
 ### Moving the alert banner
 
-The banner (follows, subs, gifts, raids, cheers, `!say`, `!fate`) normally unfurls at `x680 y480`, 560 wide, on the HUD and at `x860 y700`, 700 wide, in chill. `banner=x,y` moves it for **that source only** — the numbers are the top-left corner on the 1920×1080 stage, and an optional third value sets the width:
+The banner (follows, subs, gifts, raids, cheers, `!say`, `!fate`) normally unfurls at `x680 y480`, 560 wide, on the HUD and at `x1140 y700`, 680 wide, in chill. `banner=x,y` moves it for **that source only** — the numbers are the top-left corner on the 1920×1080 stage, and an optional third value sets the width:
 
 ```
 https://rawad663.github.io/twitch-overlay/?banner=1180,120
@@ -190,11 +190,13 @@ The HUD's tally strip (default: Maps / Deaths / Mirrors) is editable from the do
 
 `?mode=chill` is the camera-on "just chatting" scene. It keeps the away scene's starfield — every chatter becomes a named star, follows and subs fly comets — and drops the countdown, because you aren't going anywhere.
 
-The source owns the whole 1920×1080 stage and clears a transparent hole for the camera behind it. The camera **frame is the circle inscribed** in `CONFIG.camera`'s bounding square; `?mode=chill&guide=1` draws it. Move it by editing `CONFIG.camera` in [`src/config/config.ts`](src/config/config.ts) — the keep-out zone follows automatically.
+The source owns the whole 1920×1080 stage and clears a transparent hole for the camera behind it. The camera **frame is the circle inscribed** in `CONFIG.camera`'s bounding square; `?mode=chill&guide=1` draws it. It is an 860px circle centred at **x620 y540** — size the OBS camera source so your face fills that circle. Move it by editing `CONFIG.camera` in [`src/config/config.ts`](src/config/config.ts) and `CHILL_CAMERA` in [`src/design/stage.ts`](src/design/stage.ts) together (a test fails if they disagree). Your name, a live chat panel, the banner and the commands sit in one column to the right of it; the moon is small, in the top-left corner.
+
+**Live chat.** The lounge shows the last few chat lines with emotes and each chatter's colour. Messages a mod deletes, and everything from a user who is timed out or banned, disappear from it straight away; `/clear` empties it. Bots listed in `CONFIG.chatHide` (StreamElements, Nightbot, …) stay out. It hides while a clip plays in the same spot.
 
 Unlike the away scene, **the HUD is not layered on top**, so the alert banner renders here instead, moved right to clear the camera. Away commands deliberately no-op on a chill source; it's a separate OBS scene you switch to.
 
-**Vibe layer.** The palette and motion drift with chat: message rate drives intensity, and a small keyword dictionary nudges the mood between calm / cozy / funny / hype. Words are counted and discarded — no chat text is ever drawn, so there's nothing to moderate. Every mood stays inside the violet→rune ramp; ember stays reserved for gains (there's a test for it).
+**Vibe layer.** The palette and motion drift with chat: message rate drives intensity, and a small keyword dictionary nudges the mood between calm / cozy / funny / hype. Words are counted and discarded — the vibe never draws chat text. Every mood stays inside the violet→rune ramp; ember stays reserved for gains (there's a test for it).
 
 ## Starting-soon trailer
 

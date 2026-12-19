@@ -1,5 +1,6 @@
 import type { ChatDeps } from "./chat/handle";
 import type { Scene } from "./engine/scene";
+import { parse, type ParsedMessage } from "./chat/parse";
 
 const NAMES = [
   "exilewick",
@@ -25,6 +26,9 @@ const CHATTER = [
   "that was insane",
 ];
 
+/** chat colours as people actually pick them, dark blue included */
+const COLORS = ["#FF4500", "#1E90FF", "#9ACD32", "#0000FF", "#DAA520", "#FF69B4", ""];
+
 const EMOJIS = ["🔥", "😂", "💜", "⭐", "🌙", "💀", "🎉", "❤️", "😎", "✨", "🥹", "🫡"];
 
 const pick = <T,>(a: readonly T[]): T => a[(Math.random() * a.length) | 0]!;
@@ -38,16 +42,20 @@ export function startDemo({
   chill,
   deps,
   scene,
+  chat,
 }: {
   chill: boolean;
   deps: () => ChatDeps;
   scene: () => Scene | null;
+  /** the lounge chat panel, fed real IRC lines so the parser is exercised too */
+  chat?: (m: ParsedMessage) => void;
 }) {
   const timers: Array<ReturnType<typeof setInterval> | ReturnType<typeof setTimeout>> = [];
   const every = (ms: number, fn: () => void) => timers.push(setInterval(fn, ms));
   const once = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
 
   const all = [...NAMES, ...CROWD];
+  let seq = 0;
 
   const burst = (n: number) => {
     deps().balloons(
@@ -63,7 +71,13 @@ export function startDemo({
     const who = pick(all);
     d.ping();
     d.star(who, who);
-    d.vibe(pick(CHATTER));
+    const text = Math.random() < 0.2 ? "Kappa " + pick(CHATTER) : pick(CHATTER);
+    d.vibe(text);
+    if (chat) {
+      const tags = `color=${pick(COLORS)};display-name=${who};id=demo-${++seq}${text.startsWith("Kappa") ? ";emotes=25:0-4" : ""}`;
+      const m = parse(`@${tags} :${who}!${who}@${who}.tmi.twitch.tv PRIVMSG #demo :${text}`);
+      if (m) chat(m);
+    }
   });
 
   once(2500, () => deps().fate(pick(NAMES)));

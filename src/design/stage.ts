@@ -34,7 +34,6 @@ export const POE_ZONES: readonly Zone[] = [
 export const HUD_LANES = {
   strip: [520, 16, 520, 76] as Rect,
   goals: [520, 100, 520, 50] as Rect,
-  rail: [26, 132, 56, 680] as Rect,
   notice: [26, 96, 174, 16] as Rect,
   banner: [680, 410, 560, 202] as Rect,
   /** Top right, between PoE2's boss life bar (ends ~x1150) and the corner
@@ -78,15 +77,30 @@ export function supportOverride(raw: string | null): { x: number; y: number } | 
 /**
  * Chill has no HUD layered over it, so it gets its own keep-out set. The
  * camera rect is the bounding SQUARE — the frame actually drawn is the circle
- * inscribed in it (see `cameraCircle`).
+ * inscribed in it (see `cameraCircle`), and it must match `CONFIG.camera`.
+ *
+ * The camera is the room: an 860px circle on the left half, with everything
+ * else stacked in one column to its right — name, live chat, banner, commands —
+ * so nothing competes with the face for the middle of the frame. The moon is
+ * small and tucked into the top-left corner the circle leaves free.
  */
-const CHILL_BANNER: Rect = [860, 690, 700, 160];
+const CHILL_BANNER: Rect = [1140, 700, 680, 160];
+
+/** Centre line of the column right of the camera; the nameplate and chat hang off it. */
+export const CHILL_COLUMN_X = 1480;
+
+/** The lounge chat panel, between the nameplate and the banner. */
+export const CHILL_CHAT: Rect = [1160, 310, 640, 360];
+
+/** [x, y, w, h] — `CONFIG.camera` is the same square as [x1, y1, x2, y2]; stage.test checks they agree. */
+export const CHILL_CAMERA: Rect = [190, 110, 860, 860];
 
 export const CHILL_ZONES: readonly Zone[] = [
-  { label: "title stack", rect: [80, 60, 620, 216] },
-  { label: "camera (circle inscribed)", rect: [80, 300, 620, 620] },
+  { label: "title stack", rect: [1140, 70, 680, 216] },
+  { label: "camera (circle inscribed)", rect: CHILL_CAMERA },
+  { label: "live chat", rect: CHILL_CHAT },
   { label: "alert banner", rect: CHILL_BANNER },
-  { label: "guide · prompt", rect: [760, 856, 1100, 174] },
+  { label: "guide · prompt", rect: [1140, 866, 680, 164] },
 ];
 
 /** Room reserved under a moved banner's rod: three lines of copy plus the cloth's point. */
@@ -124,9 +138,9 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
 }
 
 /**
- * Picture-in-picture card. On the away scene and chill it is centred on the
- * moon: 640×360 so a 16:9 clip sits inside the moon's glow without covering
- * the title stack, camera, or HUD.
+ * Picture-in-picture card. On the away scene it is centred on the moon:
+ * 640×360 so a 16:9 clip sits inside the moon's glow without covering the
+ * title stack or HUD. In chill it covers the chat panel exactly.
  *
  * On the HUD it hangs under the lab card, from the card's left edge to 24px
  * off the stage's right edge, at 16:9. The top leaves room for the title chip,
@@ -136,13 +150,16 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
 export const CLIP_PIP = {
   hud: [1252, 252, 644, 362] as Rect,
   away: [1040, 220, 640, 360] as Rect,
-  chill: [1100, 180, 640, 360] as Rect,
+  /** over the chat panel, which stands down while a clip plays */
+  chill: [1160, 310, 640, 360] as Rect,
 } as const;
 
 /** The moon, which differs between the away scene and chill. */
 export const MOON = {
   away: { x: 1360, y: 400, r: 200 },
-  chill: { x: 1420, y: 360, r: 190 },
+  /** small on purpose, in the corner the camera circle leaves free: in chill
+   *  the camera is the bright thing and the column belongs to chat */
+  chill: { x: 120, y: 150, r: 64 },
 } as const;
 
 /**
@@ -163,13 +180,23 @@ export function cameraCircle(camera: readonly [number, number, number, number]) 
  * Blocked rects a star may not be placed inside, per mode. A moved banner
  * replaces chill's own lane, but on an away source it is added to the HUD's:
  * the poll shares that lane and stays where it was.
+ *
+ * Chill leaves the camera out: the frame is a circle, and blocking its whole
+ * bounding square would empty the corners where the sky wraps round it. The
+ * scene tests the circle itself.
  */
 export function keepOut(chill: boolean, banner: Rect | null = null): readonly Rect[] {
-  if (chill) return [...chillZones(banner).map((z) => z.rect), CLIP_PIP.chill];
+  if (chill) {
+    return [
+      ...chillZones(banner)
+        .filter((z) => z.rect !== CHILL_CAMERA)
+        .map((z) => z.rect),
+      CLIP_PIP.chill,
+    ];
+  }
   const lanes = [
     HUD_LANES.strip,
     HUD_LANES.goals,
-    HUD_LANES.rail,
     HUD_LANES.notice,
     HUD_LANES.banner,
     HUD_LANES.lab,

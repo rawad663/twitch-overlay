@@ -1,0 +1,42 @@
+"use client";
+
+import type { ChatLine } from "../chat/feed";
+import s from "../overlay.module.css";
+
+/**
+ * Live chat in the lounge's right column. Everything renders as React text —
+ * chat never goes near innerHTML — and emote ids were checked by the parser
+ * before they reach a URL. Held down while a clip plays over the same spot.
+ */
+export function ChatPanel({ lines, hushed }: { lines: readonly ChatLine[]; hushed: boolean }) {
+  return (
+    <div className={`${s.chatPanel} ${hushed ? s.hushed : ""}`}>
+      <div className={s.chatHead}>Live chat</div>
+      <div className={s.chatLines}>
+        {lines.map((l) => (
+          <div key={l.id} className={`${s.chatLine} ${l.action ? s.chatAction : ""}`}>
+            <span className={s.chatUser} style={{ color: l.color }}>
+              {l.user}
+            </span>
+            {l.action ? " " : <span className={s.chatColon}>: </span>}
+            <span style={l.action ? { color: l.color } : undefined}>
+              {l.parts.map((p, i) =>
+                p.kind === "text" ? (
+                  <span key={i}>{p.text}</span>
+                ) : (
+                  // eslint-disable-next-line @next/next/no-img-element -- static export, remote emote CDN
+                  <img
+                    key={i}
+                    className={s.chatEmote}
+                    src={`https://static-cdn.jtvnw.net/emoticons/v2/${p.id}/default/dark/2.0`}
+                    alt={p.name}
+                  />
+                ),
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

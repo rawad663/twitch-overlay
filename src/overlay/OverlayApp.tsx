@@ -50,7 +50,6 @@ import { EventSub, type EventSubStatus } from "./twitch/eventsub";
 import { Milestones, EMPTY_TOTALS } from "./twitch/milestones";
 import { startDemo } from "./demo";
 
-import { Rail } from "./components/Rail";
 import { Strip } from "./components/Strip";
 import { LabCard } from "./components/LabCard";
 import { Goals } from "./components/Goals";
@@ -58,6 +57,8 @@ import { Poll } from "./components/Poll";
 import { Oracle } from "./components/Oracle";
 import { Zones } from "./components/Zones";
 import { SceneLayer } from "./components/SceneLayer";
+import { ChatPanel } from "./components/ChatPanel";
+import { useChatFeed } from "./hooks/useChatFeed";
 import { BalloonLayer } from "./components/BalloonLayer";
 import { LootLayer } from "./components/LootLayer";
 import { useLoot } from "./hooks/useLoot";
@@ -110,6 +111,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
 
   const poll = usePoll();
   const tallies = useTallies(settings.tallyDefs);
+  const chatFeed = useChatFeed();
+  const feedChat = chatFeed.take;
   const { cooldown, cooldownLeft } = useCooldowns();
   const loot = useLoot();
   const [sceneVisible, setSceneVisible] = useState(true);
@@ -569,16 +572,19 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         chill,
         deps: () => depsRef.current,
         scene: () => sceneRef.current,
+        chat: chill ? feedChat : undefined,
       });
     }
 
     const irc = new Irc((m) => {
+      // only the lounge shows chat; the HUD sits over a game that has its own
+      if (chill) feedChat(m);
       const r = handle(m, depsRef.current);
       if (r && m.kind === "chat") void Promise.resolve(r).then((o) => tellViewer(m, o));
     }, setIrcStatus);
     irc.connect();
     return () => irc.destroy();
-  }, [demo, chill, depsRef, tellViewer]);
+  }, [demo, chill, depsRef, tellViewer, feedChat]);
 
   useEffect(() => {
     if (demo || !bus) return;
@@ -702,6 +708,9 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         msg: (p.text || "").trim(),
         mod: !!p.mod,
         glyphs: [],
+        color: "",
+        parts: [],
+        action: false,
       };
       const live = depsRef.current;
       const deps: ChatDeps = {
@@ -828,7 +837,6 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
             drawing it twice would double every lane. */}
         {!scene && (
           <>
-            <Rail t0={t0} />
             <LabCard active={activeLab} settings={settings} />
             <Strip moon={moon} defs={settings.tallyDefs} counts={tallies.counts} hit={tallies.hit} />
             <Goals totals={totals} settings={settings} suppressed={bannerActive || pollOn} />
@@ -854,12 +862,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
             mode={mode}
             chill={chill}
             guideOn={guideOn}
-            labActive={activeLab}
-            clipsOn={clips.clipsOn}
             clipPlaying={!!clips.playing}
             onCanvas={onCanvas}
           />
         )}
+
+        {chill && <ChatPanel lines={chatFeed.lines} hushed={!!clips.playing} />}
 
         <ClipPlayer
           key={clips.playing?.startedAt ?? "idle"}

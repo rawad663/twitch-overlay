@@ -121,6 +121,8 @@ export function handle(m: ParsedMessage, deps: ChatDeps): HandleResult {
     handleNotice(m, deps);
     return null;
   }
+  // moderation only touches the lounge chat panel, which OverlayApp feeds directly
+  if (m.kind === "clear") return null;
   return handleChat(m, deps);
 }
 
