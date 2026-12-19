@@ -322,7 +322,7 @@ const overlap = (a: Rect, b: Rect) =>
   Math.max(0, Math.min(a[1] + a[3], b[1] + b[3]) - Math.max(a[1], b[1]));
 
 /**
- * A spot inside the loot lane for a tooltip `h` tall. Tries a few random ones,
+ * A spot inside a loot lane (the HUD's, or the away scene's) for a tooltip `h` tall. Tries a few random ones,
  * plus just above and just below each label already down — a tall tooltip
  * rarely finds a gap by chance — and keeps the one that covers least.
  */
@@ -330,8 +330,9 @@ export function lootSpot(
   h: number,
   taken: readonly Rect[] = [],
   rand: () => number = Math.random,
+  lane: Rect = HUD_LANES.loot,
 ): { x: number; y: number } {
-  const [lx, ly, lw, lh] = HUD_LANES.loot;
+  const [lx, ly, lw, lh] = lane;
   const room = Math.max(0, lh - h);
   const clampY = (y: number) => Math.round(Math.min(ly + room, Math.max(ly, y)));
   const randX = () => Math.round(lx + rand() * (lw - TIP.w));

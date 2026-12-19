@@ -188,7 +188,7 @@ export type HelloPayload = {
   totals?: Totals;
   clipPlays: Record<string, number>;
   clip: ClipSnapshot;
-  /** HUD only — scene sources don't mount the support card. */
+  /** HUD only — the dock follows the HUD's card; scene sources rotate their own. */
   card?: CardSnapshot;
   /**
    * OBS only tells a page about visibility when it CHANGES, so a source in an

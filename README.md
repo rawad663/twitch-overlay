@@ -84,7 +84,7 @@ https://rawad663.github.io/twitch-overlay/?mode=chill&banner=900,80,640
 
 Each OBS browser source has its own URL, so each scene can put the banner somewhere different. Add `&guide=1` while tuning to see a box where it will land. The value is clamped to the stage, and a malformed one is ignored. A moved banner no longer shifts down for an open poll. The support card stays up through alerts, so keep a moved banner clear of it.
 
-Away sources (`afk` / `brb` / `soon`) never draw the banner — the HUD layered on top does. Give the away source the same `banner=` as that HUD and it keeps its stars out from under it.
+Away sources (`afk` / `brb` / `soon`) draw the banner in the same lane as the HUD, and the HUD layered on top stands back while they do. Give the away source the same `banner=` as that HUD so it lands in the same spot either way.
 
 Two HUD sources with different `banner=` values are two HUD copies, each with its own chat connection and alert sound. If alerts play twice, turn on **Control audio via OBS** for them so only the one in the live scene is heard.
 
@@ -98,7 +98,7 @@ Two HUD sources with different `banner=` values are two HUD copies, each with it
 | `!fatepoe` | Path of Exile oracle roll (shares the !fate cooldown) |
 | `!balloons [theme] [count]` | Floats a random set of emoji up the screen — 50 by default, `!balloons 30` or `!balloons spooky 30` for 30, at most 100 per command. Themes: `party`, `cozy`, `spooky`, `food`, `loot`, `hype`, `love`, `animals` (a prefix like `!balloons spo` works); anything else is random. No cooldown — at most 100 balloons are on screen, the oldest drop off first |
 | `!rain [count]` | Rains divine orbs down from the top, spread across the whole width — 50 by default, `!rain 30` for 30, at most 100 per command. No cooldown — at most 100 orbs on screen. The art is `public/fun/divine-orb.png`; if it fails to load, plain glowing orbs fall instead |
-| `!loot` | **HUD only** — drops a PoE2-style item tooltip with the viewer's name in the open ground left of the banner: rarity, item level, requirements, implicit, and rolled prefixes/suffixes with their tiers (uniques get flavour text; some drops are corrupted). The newest stays open and older ones fold to their ground label. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
+| `!loot` | **HUD and away scene** — drops a PoE2-style item tooltip with the viewer's name in the open ground left of the banner (on the away scene, in the open middle): rarity, item level, requirements, implicit, and rolled prefixes/suffixes with their tiers (uniques get flavour text; some drops are corrupted). The newest stays open and older ones fold to their ground label. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
 | `!1` / `!2` | Vote in an open poll |
 | `!wave` | **Lounge and away scenes** — comet across the sky with your name. No cooldown (at most 6 comets on screen) |
 | `!heart` | **Lounge and away scenes** — bloom your own star |
@@ -134,15 +134,16 @@ When a command is held by a cooldown, the viewer gets a reply in chat under thei
 | `!clip` | subs, mods and Rawad, unless an away scene is on air | anyone, over the chat | anyone, over the chat |
 | `!so <channel>` | Rawad — plays on the HUD | plays over the chat | plays over the chat |
 | `!lab` | replies in chat from whichever source is open | ← same | ← same |
-| `!fate` / `!fatepoe` | banner | via the HUD layered on top | banner |
-| `!balloons` | emoji float up | via the HUD layered on top | emoji float up |
-| `!rain` | divine orbs fall | via the HUD layered on top | divine orbs fall |
-| `!loot` | item tooltip | via the HUD layered on top | — |
+| `!fate` / `!fatepoe` | banner | banner | banner |
+| `!balloons` | emoji float up | emoji float up | emoji float up |
+| `!rain` | divine orbs fall | divine orbs fall | divine orbs fall |
+| `!loot` | item tooltip | item tooltip, in the open middle | — |
 | `!wave` / `!heart` / `!moon` | — | yes | yes |
-| `!1` / `!2`, `!poll`, tallies | shown on the HUD | via the HUD | — |
+| `!1` / `!2`, `!poll` | shown on the HUD | shown on the away scene | — |
+| tallies | shown on the HUD | via the HUD, if it is layered on top | — |
 | `!brb` / `!soon` / `!afk` / `!back` | hands clips over | switches the scene | ignored |
 
-One `!clip` plays on exactly one source, even with the HUD layered over the away scene.
+The away scene draws its own banners (alerts and `!fate`), poll, balloons, rain, loot and support card, so it works whether or not the HUD is layered over it. While an away state is up, or OBS shows the away source, the HUD stands back from all of those so nothing appears twice. One `!clip` plays on exactly one source, even with the HUD layered over the away scene.
 
 ### Testing commands
 

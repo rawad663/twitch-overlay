@@ -126,6 +126,13 @@ export const CHILL_ZONES: readonly Zone[] = [
  */
 export const AWAY_CHAT: Rect = [1250, 200, 620, 640];
 
+/**
+ * Where `!loot` lands on the away scene: the open middle between the title
+ * and the chat column. The alert banner's lane runs through it, so the spot
+ * picker treats the banner as ground already taken and drops above or below.
+ */
+export const AWAY_LOOT: Rect = [700, 160, 520, 700];
+
 /** The command cards / rotating line under the away chat. */
 const AWAY_GUIDE: Rect = [1160, 866, 740, 164];
 

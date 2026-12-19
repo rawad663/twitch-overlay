@@ -10,6 +10,7 @@ function deps(): ChatDeps {
   return {
     chill: true,
     where: "away",
+    handsOff: () => false,
     ping: vi.fn(),
     star: vi.fn(),
     vibe: vi.fn(),

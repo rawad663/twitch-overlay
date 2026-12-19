@@ -146,6 +146,10 @@ async function main() {
     check(`scene ?mode=${mode} has live chat in its column`, awayLines > 0 && !!awayChat && Math.abs(awayChat.x - 1250) < 2 && Math.abs(awayChat.y - 200) < 2 && awayChat.x >= 1240, `${awayLines} lines`);
     const awayCards = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => ['!rain', '!balloons', '!fate', '!wave'].every(c => cards.some(card => card.textContent.includes(c))) && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 1160 && r.right <= 1901 && r.bottom <= 1030; }));
     check(`scene ?mode=${mode} shows the command cards under its chat`, awayCards);
+    // it has to work with no HUD over it: demo traffic rolls !fate and alerts into its own banner
+    const awayBanner = await page.waitForSelector('[class*="oracle"]', { state: 'attached', timeout: 12000 }).catch(() => null);
+    const awayBannerBox = awayBanner ? await awayBanner.boundingBox() : null;
+    check(`scene ?mode=${mode} draws its own banner, in the HUD's lane`, !!awayBannerBox && Math.abs(awayBannerBox.x - 680) < 2, awayBannerBox ? `x${Math.round(awayBannerBox.x)} y${Math.round(awayBannerBox.y)}` : 'none');
     await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
     await page.waitForTimeout(900);
     const awaySup = await page.locator('[class*="support"]').first().boundingBox();
@@ -522,6 +526,9 @@ async function main() {
     check("HUD stands down once the away scene is confirmed on air", /HUD✕ another source has the clips/.test(r3), r3.slice(0, 120));
     check("confirmed scene: one !clip plays exactly once, on the away scene", s3 === 1 && h3 === 0, `HUD ${h3} · away ${s3}`);
     // the support card follows the same hand-off, or there would be two on screen
+    const rain = await runTest("!rain");
+    check("!rain over an on-air away scene falls there, not on the HUD too", /HUD✓ shows on the away scene/.test(rain) && /Away scene✓ \d+ divine orbs/.test(rain), rain.slice(0, 160));
+    check("HUD hands its banner to the away scene on air", (await hud.$('[class*="oracle"]')) === null);
     check("HUD hands its support card to the away scene on air", (await hud.locator('[class*="support"]').first().evaluate(el => getComputedStyle(el).opacity)) === "0");
 
     const r4 = await runTest("!wave");

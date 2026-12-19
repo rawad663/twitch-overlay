@@ -1,6 +1,6 @@
 "use client";
 
-import { AWAY_ZONES, CLIP_PIP, HUD_LANES, POE_ZONES, SUPPORT_SPOT, chillZones, type Rect, type Zone } from "@/design/stage";
+import { AWAY_LOOT, AWAY_ZONES, CLIP_PIP, HUD_LANES, POE_ZONES, SUPPORT_SPOT, chillZones, type Rect, type Zone } from "@/design/stage";
 import s from "../overlay.module.css";
 
 /**
@@ -41,6 +41,7 @@ export function Zones({
     zones.push({ label: "clip pip", rect: CLIP_PIP.hud });
   }
   if (!scene) zones.push({ label: "!loot drops", rect: HUD_LANES.loot });
+  else if (!chill) zones.push({ label: "!loot drops", rect: AWAY_LOOT });
   return (
     <>
       {zones.map((z) => (

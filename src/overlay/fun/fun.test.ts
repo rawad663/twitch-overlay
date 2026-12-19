@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CONFIG } from "@/config/config";
-import { HUD_LANES, POE_ZONES, type Rect } from "@/design/stage";
+import { AWAY_LOOT, AWAY_ZONES, HUD_LANES, POE_ZONES, type Rect } from "@/design/stage";
 import { BURST_THEMES, burst, themeFor } from "./bursts";
 import { BASES, MOD_GROUPS, UNIQUES } from "./items";
 import { balloonArgs, rainCount } from "./count";
@@ -181,6 +181,25 @@ describe("!loot", () => {
         expect(y + h).toBeLessThanOrEqual(ly + lh);
       }
     }
+  });
+
+  it("keeps the away scene's drops in its own lane, off its banner when there is room", () => {
+    const [lx, ly, lw, lh] = AWAY_LOOT;
+    for (const r of [0, 0.5, 0.9999]) {
+      const { x, y } = lootSpot(200, [], () => r, AWAY_LOOT);
+      expect(x).toBeGreaterThanOrEqual(lx);
+      expect(y).toBeGreaterThanOrEqual(ly);
+      expect(x + TIP.w).toBeLessThanOrEqual(lx + lw);
+      expect(y + 200).toBeLessThanOrEqual(ly + lh);
+    }
+    for (let seed = 1; seed < 30; seed++) {
+      const { x, y } = lootSpot(200, [HUD_LANES.banner], seeded(seed), AWAY_LOOT);
+      expect(overlaps([x, y, TIP.w, 200], HUD_LANES.banner)).toBe(false);
+    }
+  });
+
+  it("keeps the away loot lane clear of the away scene's own blocks", () => {
+    for (const z of AWAY_ZONES) expect(overlaps(AWAY_LOOT, z.rect), z.label).toBe(false);
   });
 
   it("drops beside what's already on the ground when there is room", () => {

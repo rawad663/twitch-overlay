@@ -8,8 +8,9 @@ import { TIP, labelHeight, lootSeconds, lootSpot, rollLoot, tipHeight, type Loot
 /**
  * The `!loot` drops on screen. React state changes only when a label lands
  * or leaves — the drop-in and fade are CSS — so nothing here runs per frame.
+ * `avoid` is scored like ground already taken, so drops land beside it.
  */
-export function useLoot() {
+export function useLoot(lane: Rect, avoid: readonly Rect[]) {
   const [drops, setDrops] = useState<LootDrop[]>([]);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const nextId = useRef(1);
@@ -35,8 +36,8 @@ export function useLoot() {
         timers.current.delete(gone.id);
       }
       // what is already down folds to its ground label as this one opens
-      const taken = kept.map((d): Rect => [d.x, d.y, TIP.w, labelHeight(d)]);
-      return [...kept, { ...roll, id, user, ms, h, ...lootSpot(h, taken) }];
+      const taken = [...avoid, ...kept.map((d): Rect => [d.x, d.y, TIP.w, labelHeight(d)])];
+      return [...kept, { ...roll, id, user, ms, h, ...lootSpot(h, taken, Math.random, lane) }];
     });
     timers.current.set(
       id,
@@ -46,7 +47,7 @@ export function useLoot() {
       }, ms),
     );
     return roll;
-  }, []);
+  }, [lane, avoid]);
 
   return { drops, drop };
 }
