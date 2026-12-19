@@ -56,9 +56,9 @@ function makeDeps(over: Partial<ChatDeps> = {}): ChatDeps {
   };
 }
 
-const chat = (msg: string, { mod = false, login = "wick", bits = 0 } = {}) =>
+const chat = (msg: string, { mod = false, sub = false, login = "wick", bits = 0 } = {}) =>
   parse(
-    `@badges=${mod ? "moderator/1" : ""};display-name=${login};mod=${mod ? 1 : 0}${bits ? `;bits=${bits}` : ""} :${login}!x@x.tmi.twitch.tv PRIVMSG #rawad663 :${msg}`,
+    `@badges=${[mod && "moderator/1", sub && "subscriber/3"].filter(Boolean).join(",")};display-name=${login};mod=${mod ? 1 : 0}${bits ? `;bits=${bits}` : ""} :${login}!x@x.tmi.twitch.tv PRIVMSG #rawad663 :${msg}`,
   )!;
 
 describe("handle — every message", () => {
@@ -137,22 +137,44 @@ describe("handle — open to everyone", () => {
     expect(d.ping).toHaveBeenCalledTimes(2); // 1 for the message + 1 nudge
   });
 
-  it("honours the per-viewer cooldown", () => {
+  it("honours the per-viewer cooldown on !heart", () => {
+    const d = makeDeps({ chill: true, cooldown: () => 5000 });
+    handle(chat("!heart"), d);
+    expect(d.scene.bloom).not.toHaveBeenCalled();
+  });
+
+  it("never cools !wave down — comets are capped on screen instead", () => {
     const d = makeDeps({ chill: true, cooldown: () => 5000 });
     handle(chat("!wave"), d);
-    expect(d.scene.wave).not.toHaveBeenCalled();
+    handle(chat("!wave"), d);
+    expect(d.scene.wave).toHaveBeenCalledTimes(2);
   });
 
   it("lets a non-mod request !clip", () => {
     const d = makeDeps();
     handle(chat("!clip"), d);
-    expect(d.clip).toHaveBeenCalledWith("wick", "wick", false, "");
+    expect(d.clip).toHaveBeenCalledWith("wick", "wick", "viewer", "");
   });
 
   it("tells !clip when the sender is a mod", () => {
     const d = makeDeps();
     handle(chat("!clip", { mod: true }), d);
-    expect(d.clip).toHaveBeenCalledWith("wick", "wick", true, "");
+    expect(d.clip).toHaveBeenCalledWith("wick", "wick", "mod", "");
+  });
+
+  it("tells !clip when the sender is a sub, founders included", () => {
+    const d = makeDeps();
+    handle(chat("!clip", { sub: true }), d);
+    expect(d.clip).toHaveBeenCalledWith("wick", "wick", "sub", "");
+    const founder = parse("@badges=founder/0;display-name=wick;mod=0 :wick!x@x.tmi.twitch.tv PRIVMSG #rawad663 :!clip")!;
+    handle(founder, d);
+    expect(d.clip).toHaveBeenLastCalledWith("wick", "wick", "sub", "");
+  });
+
+  it("ranks a subbed mod as a mod for !clip", () => {
+    const d = makeDeps();
+    handle(chat("!clip", { mod: true, sub: true }), d);
+    expect(d.clip).toHaveBeenCalledWith("wick", "wick", "mod", "");
   });
 
   it("counts a poll vote once per login", () => {
@@ -443,7 +465,7 @@ describe("handle — outcomes", () => {
     const d = makeDeps();
     const m = parse("@badges=;display-name=wick;id=abc-123;mod=0 :wick!x@x.tmi.twitch.tv PRIVMSG #rawad663 :!clip")!;
     handle(m, d);
-    expect(d.clip).toHaveBeenCalledWith("wick", "wick", false, "abc-123");
+    expect(d.clip).toHaveBeenCalledWith("wick", "wick", "viewer", "abc-123");
   });
 
   it("lets the HUD run away commands so it can hand clips over", () => {

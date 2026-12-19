@@ -30,26 +30,31 @@ export const SOON_PROMPTS = [
   "Light it up before we <b>drop</b>",
 ];
 
+/** How long each rotating line stays up. */
+export const PROMPT_MS = 9000;
+
 /**
- * Chill alternates flavour with literal command reveals — a viewer who only
- * ever glances at the screen once should still catch a command.
+ * In chill the command cards are the main event: these lines get one pass
+ * between showings, then the cards come back (scene.showGuide). Each says
+ * something the cards can't — a count, a theme, who gets clips, emoji.
  */
 export const CHILL_PROMPTS = [
-  "Type <b>!rain 30</b> — divine orbs fall from the sky",
-  "Every chatter becomes a <b>star</b> up there",
-  "Type <b>!balloons</b> — a whole bunch floats up",
-  "The sky shifts with <b>how chat feels</b>",
-  "Type <b>!fate</b> — ask the moon anything",
-  "Type <b>!wave</b> — send a comet across the sky",
-  "Send an <b>emoji</b> — it floats up like a balloon",
+  "Type <b>!rain 30</b> — choose how many orbs fall",
   "Type <b>!balloons cozy 40</b> — pick a theme and a count",
-  "Keep talking and the <b>moon rises</b>",
+  "Type <b>!clip</b> — play a stream highlight · subs: 1 min cooldown",
+  "Send an <b>emoji</b> — it floats up like a balloon",
 ];
+
+/** With clips off in the dock or an empty library, !clip would only ever say no — so it isn't advertised. */
+export function chillPrompts(clipsOn: boolean) {
+  return clipsOn ? CHILL_PROMPTS : CHILL_PROMPTS.filter((p) => !p.includes("!clip"));
+}
 
 export const CHILL_COMMANDS = [
   { c: "!rain", d: "Divine orbs fall · add a number" },
   { c: "!balloons", d: "Float a bunch up · add a theme" },
   { c: "!fate", d: "Ask the moon a question" },
+  { c: "!clip", d: "Play a stream highlight" },
   { c: "!wave", d: "Send a comet across the sky" },
 ];
 
@@ -66,6 +71,10 @@ export const HUD_TIPS = [
 /** Shown in place of the rotation once chat has gone quiet for a while. */
 export const QUIET_TIP = "The moon awaits — type <b>!fate</b>";
 
-export function promptsFor(mode: string, chill: boolean) {
-  return chill ? CHILL_PROMPTS : mode === "soon" ? SOON_PROMPTS : AWAY_PROMPTS;
+export function chillCommands(clipsOn: boolean) {
+  return clipsOn ? CHILL_COMMANDS : CHILL_COMMANDS.filter((c) => c.c !== "!clip");
+}
+
+export function promptsFor(mode: string, chill: boolean, clipsOn = true) {
+  return chill ? chillPrompts(clipsOn) : mode === "soon" ? SOON_PROMPTS : AWAY_PROMPTS;
 }

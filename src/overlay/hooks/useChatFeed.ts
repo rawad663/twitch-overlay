@@ -31,6 +31,7 @@ export function useChatFeed() {
         color: m.color,
         parts: m.parts,
         action: m.action,
+        badges: m.badges,
       },
     });
   }, []);

@@ -75,7 +75,7 @@ Outside OBS the overlay auto-demos unless you pass `?live=1`. Saved dock setting
 
 ### Moving the alert banner
 
-The banner (follows, subs, gifts, raids, cheers, `!say`, `!fate`) normally unfurls at `x680 y480`, 560 wide, on the HUD and at `x1140 y700`, 680 wide, in chill. `banner=x,y` moves it for **that source only** — the numbers are the top-left corner on the 1920×1080 stage, and an optional third value sets the width:
+The banner (follows, subs, gifts, raids, cheers, `!say`, `!fate`) normally unfurls at `x680 y480`, 560 wide, on the HUD and at `x1140 y96`, 680 wide, in chill (over your name, for the few seconds it is up). `banner=x,y` moves it for **that source only** — the numbers are the top-left corner on the 1920×1080 stage, and an optional third value sets the width:
 
 ```
 https://rawad663.github.io/twitch-overlay/?banner=1180,120
@@ -100,10 +100,10 @@ Two HUD sources with different `banner=` values are two HUD copies, each with it
 | `!rain [count]` | Rains divine orbs down from the top, spread across the whole width — 50 by default, `!rain 30` for 30, at most 100 per command. No cooldown — at most 100 orbs on screen. The art is `public/fun/divine-orb.png`; if it fails to load, plain glowing orbs fall instead |
 | `!loot` | **HUD only** — drops a PoE2-style item tooltip with the viewer's name in the open ground left of the banner: rarity, item level, requirements, implicit, and rolled prefixes/suffixes with their tiers (uniques get flavour text; some drops are corrupted). The newest stays open and older ones fold to their ground label. Mostly junk; 1 in 200 is a Mirror. 90s per viewer, 4s between any two, at most 3 on screen |
 | `!1` / `!2` | Vote in an open poll |
-| `!wave` | **Chill only** — comet across the sky with your name |
+| `!wave` | **Chill only** — comet across the sky with your name. No cooldown (at most 6 comets on screen) |
 | `!heart` | **Chill only** — bloom your own star |
 | `!moon` | **Chill only** — nudge the chat-energy ring |
-| `!clip` | Play the least-shown clip from the dock library. Over gameplay (the HUD) only mods and Rawad can; on the away / lounge scene anyone can |
+| `!clip` | Play the least-shown clip from the dock library. Over gameplay (the HUD) subs, mods and Rawad can; on the away / lounge scene anyone can. Mods and Rawad have no cooldown; subs wait 1 minute, everyone else 15 |
 | `!lab` | Today's lab, answered in chat (shared 15s cooldown) |
 
 **Mod / broadcaster**
@@ -131,7 +131,7 @@ When a command is held by a cooldown, the viewer gets a reply in chat under thei
 
 | Command | HUD (gameplay) | Away (brb / soon / afk) | Lounge (`?mode=chill`) |
 |---|---|---|---|
-| `!clip` | mods and Rawad only, unless an away scene is on air | anyone, over the moon | anyone, over the moon |
+| `!clip` | subs, mods and Rawad, unless an away scene is on air | anyone, over the moon | anyone, over the chat |
 | `!so <channel>` | Rawad — plays on the HUD | plays over the moon | plays over the moon |
 | `!lab` | replies in chat from whichever source is open | ← same | ← same |
 | `!fate` / `!fatepoe` | banner | via the HUD layered on top | banner |
@@ -154,11 +154,11 @@ Unicode emoji and Twitch emotes in chat float up from the bottom of the overlay 
 
 ## Clips
 
-The dock's **Clips** section holds a rotation of Twitch clip links. Chat types `!clip` to play the one shown least often, as a picture-in-picture card. During gameplay the HUD plays it top right, under the lab card, covering the minimap while it runs. On the AFK / BRB / starting-soon or lounge source it plays over the moon. While `!brb` / `!soon` / `!afk` is up the HUD stands down, because it is layered over the away scene and the two would otherwise play together; `!back` hands clips back to the HUD.
+The dock's **Clips** section holds a rotation of Twitch clip links. Chat types `!clip` to play the one shown least often, as a picture-in-picture card. During gameplay the HUD plays it top right, under the lab card, covering the minimap while it runs. On the AFK / BRB / starting-soon source it plays over the moon; on the lounge, over the chat panel. While `!brb` / `!soon` / `!afk` is up the HUD stands down, because it is layered over the away scene and the two would otherwise play together; `!back` hands clips back to the HUD.
 
-Limits (in `CONFIG`): 2 minutes between any two clips, 15 minutes per viewer (mods skip that one), 8 per rolling hour. `!clip` is ignored while a clip is already up, while a banner or poll is showing, when the library is empty, or when the dock rotation switch is off; the dock's **Commands** says which. The 2-minute and hourly limits are shared across sources.
+Limits (in `CONFIG`): 15 minutes per viewer, 1 minute for subs; and for both, 2 minutes between any two clips and 8 per rolling hour. Mods and Rawad skip every one of those timers. `!clip` is ignored while a clip is already up, while a banner or poll is showing, when the library is empty, or when the dock rotation switch is off; the dock's **Commands** says which. The 2-minute and hourly limits are shared across sources.
 
-The HUD also stands down on its own when OBS shows an away or lounge source (a scene switch, not just the dock buttons). Each request is claimed across sources, so even when OBS hasn't reported visibility yet, a `!clip` plays only once. The away / lounge prompt only mentions `!clip` when something is actually in rotation.
+The HUD also stands down on its own when OBS shows an away or lounge source (a scene switch, not just the dock buttons). Each request is claimed across sources, so even when OBS hasn't reported visibility yet, a `!clip` plays only once. The away / lounge prompt and the lounge command cards only mention `!clip` when something is actually in rotation.
 
 Paste `clips.twitch.tv/…`, `twitch.tv/<chan>/clip/…`, or a bare slug. The HUD (the source with the token) fills in title and duration over the bus so the card knows when to leave.
 
@@ -192,7 +192,7 @@ The HUD's tally strip (default: Maps / Deaths / Mirrors) is editable from the do
 
 The source owns the whole 1920×1080 stage and clears a transparent hole for the camera behind it. The camera **frame is the circle inscribed** in `CONFIG.camera`'s bounding square; `?mode=chill&guide=1` draws it. It is an 860px circle centred at **x620 y540** — size the OBS camera source so your face fills that circle. Move it by editing `CONFIG.camera` in [`src/config/config.ts`](src/config/config.ts) and `CHILL_CAMERA` in [`src/design/stage.ts`](src/design/stage.ts) together (a test fails if they disagree). Your name, a live chat panel, the banner and the commands sit in one column to the right of it; the moon is small, in the top-left corner.
 
-**Live chat.** The lounge shows the last few chat lines with emotes and each chatter's colour. Messages a mod deletes, and everything from a user who is timed out or banned, disappear from it straight away; `/clear` empties it. Bots listed in `CONFIG.chatHide` (StreamElements, Nightbot, …) stay out. It hides while a clip plays in the same spot.
+**Live chat.** The lounge shows the last dozen or so chat lines with badges (broadcaster, mod, VIP, sub, Prime, …), emotes and each chatter's colour. With the Twitch sign-in saved it shows every badge, including your channel's own sub badges; without it, the common ones. Messages a mod deletes, and everything from a user who is timed out or banned, disappear from it straight away; `/clear` empties it. Bots listed in `CONFIG.chatHide` (StreamElements, Nightbot, …) stay out. It hides while a clip plays in the same spot.
 
 Unlike the away scene, **the HUD is not layered on top**, so the alert banner renders here instead, moved right to clear the camera. Away commands deliberately no-op on a chill source; it's a separate OBS scene you switch to.
 

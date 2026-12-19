@@ -466,6 +466,13 @@
 .tCheer .oWho {
   color: var(--accent-gain);
 }
+/* In chill the banner unfurls over the nameplate, and the bright wordmark
+   would ghost through a 94% cloth. A solid colour under the gradient keeps
+   every tier's look. After the tier rules on purpose: their shorthand resets
+   background-color, and this has to win that tie. */
+.chillOracle .cloth {
+  background-color: #0d0820;
+}
 
 /* ── token / connection notice (corner, deliberately tiny) ── */
 .notice {
@@ -914,32 +921,38 @@
    chill session, so this owns the whole stage and the alert banner comes
    back — the HUD isn't there to show it. */
 
-/* banner sits in the column right of the camera. y700 is boxed in: the chat
-   panel ends at y670 and the command guide starts at y866, so this sits in the
-   gap between them. */
+/* banner sits at the top of the column, over the nameplate while it is up:
+   the name can step aside for a few seconds, the chat below it can't. */
 .chillOracle {
   left: 1140px;
-  top: 700px;
+  top: 96px;
   width: 680px;
 }
 /* no poll lane in chill — nothing to duck under */
 .chillOracle.lowered {
-  top: 700px;
+  top: 96px;
 }
 
 .chillPrompt {
-  left: 1140px;
+  left: 1100px;
   top: 936px;
-  width: 680px;
+  width: 760px;
   text-align: center;
   transition: opacity 0.6s var(--ease);
+  /* it remounts as the cards leave, and a mount runs no transition */
+  animation: promptIn 0.6s var(--ease);
+}
+@keyframes promptIn {
+  from {
+    opacity: 0;
+  }
 }
 /* held down while the full command list is up, so the two never stack */
 .chillPrompt.hushed {
   opacity: 0;
 }
 
-/* live chat, between the nameplate and the banner (CHILL_CHAT in stage.ts).
+/* live chat, from under the nameplate to just above the command cards (CHILL_CHAT in stage.ts).
    Newest at the bottom; older lines fade out under the top edge rather than
    being cut. */
 .chatPanel {
@@ -947,7 +960,7 @@
   left: 1160px;
   top: 310px;
   width: 640px;
-  height: 360px;
+  height: 530px;
   display: flex;
   flex-direction: column;
   padding: 14px 20px 16px;
@@ -1000,6 +1013,13 @@
     transform: translateY(8px);
   }
 }
+.chatBadge {
+  height: 20px;
+  width: 20px;
+  vertical-align: -3px;
+  margin-right: 4px;
+  border-radius: 3px;
+}
 .chatUser {
   font-weight: 700;
 }
@@ -1016,11 +1036,13 @@
   margin: 0 2px;
 }
 
+/* 40px wider than the column each side, still centred on x1480, so five
+   cards keep their size */
 .scGuide {
   position: absolute;
-  left: 1140px;
+  left: 1100px;
   top: 866px;
-  width: 680px;
+  width: 760px;
   text-align: center;
   opacity: 0;
   transform: translateY(10px);
@@ -1042,7 +1064,9 @@
 }
 .scGuideList {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* four or five cards, depending on whether !clip is advertised */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .cmd {

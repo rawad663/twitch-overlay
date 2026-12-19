@@ -80,17 +80,18 @@ export function supportOverride(raw: string | null): { x: number; y: number } | 
  * inscribed in it (see `cameraCircle`), and it must match `CONFIG.camera`.
  *
  * The camera is the room: an 860px circle on the left half, with everything
- * else stacked in one column to its right — name, live chat, banner, commands —
- * so nothing competes with the face for the middle of the frame. The moon is
+ * else stacked in one column to its right — name, live chat, commands — so
+ * nothing competes with the face for the middle of the frame. Alerts unfurl
+ * over the name for their few seconds, so chat never loses its lines to one. The moon is
  * small and tucked into the top-left corner the circle leaves free.
  */
-const CHILL_BANNER: Rect = [1140, 700, 680, 160];
+const CHILL_BANNER: Rect = [1140, 96, 680, 160];
 
 /** Centre line of the column right of the camera; the nameplate and chat hang off it. */
 export const CHILL_COLUMN_X = 1480;
 
-/** The lounge chat panel, between the nameplate and the banner. */
-export const CHILL_CHAT: Rect = [1160, 310, 640, 360];
+/** The lounge chat panel, from under the nameplate down to just above the command cards. */
+export const CHILL_CHAT: Rect = [1160, 310, 640, 530];
 
 /** [x, y, w, h] — `CONFIG.camera` is the same square as [x1, y1, x2, y2]; stage.test checks they agree. */
 export const CHILL_CAMERA: Rect = [190, 110, 860, 860];
@@ -100,7 +101,7 @@ export const CHILL_ZONES: readonly Zone[] = [
   { label: "camera (circle inscribed)", rect: CHILL_CAMERA },
   { label: "live chat", rect: CHILL_CHAT },
   { label: "alert banner", rect: CHILL_BANNER },
-  { label: "guide · prompt", rect: [1140, 866, 680, 164] },
+  { label: "guide · prompt", rect: [1100, 866, 760, 164] },
 ];
 
 /** Room reserved under a moved banner's rod: three lines of copy plus the cloth's point. */
@@ -140,7 +141,8 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
 /**
  * Picture-in-picture card. On the away scene it is centred on the moon:
  * 640×360 so a 16:9 clip sits inside the moon's glow without covering the
- * title stack or HUD. In chill it covers the chat panel exactly.
+ * title stack or HUD. In chill it sits mid-way down the chat panel, which
+ * hides while a clip plays.
  *
  * On the HUD it hangs under the lab card, from the card's left edge to 24px
  * off the stage's right edge, at 16:9. The top leaves room for the title chip,
@@ -150,8 +152,7 @@ export function chillZones(banner: Rect | null = null): readonly Zone[] {
 export const CLIP_PIP = {
   hud: [1252, 252, 644, 362] as Rect,
   away: [1040, 220, 640, 360] as Rect,
-  /** over the chat panel, which stands down while a clip plays */
-  chill: [1160, 310, 640, 360] as Rect,
+  chill: [1160, 395, 640, 360] as Rect,
 } as const;
 
 /** The moon, which differs between the away scene and chill. */

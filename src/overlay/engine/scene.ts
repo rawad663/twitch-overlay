@@ -5,6 +5,7 @@ import { Vibe } from "./vibe";
 import type { SessionLedger } from "./session";
 import type { Bloom, Dust, Mote, SceneStatus, Shot, Star } from "./types";
 import { drawFrame } from "./draw";
+import { CHILL_PROMPTS, PROMPT_MS } from "./prompts";
 
 export type SceneOptions = {
   chill: boolean;
@@ -63,6 +64,7 @@ export class Scene {
   private destroyed = false;
   private lastStatus = 0;
   private guideTimer: ReturnType<typeof setTimeout> | null = null;
+  private promptLines = CHILL_PROMPTS.length;
   private bc: BroadcastChannel | null = null;
   private opts: SceneOptions;
 
@@ -287,6 +289,11 @@ export class Scene {
     this.share();
   }
 
+  /** How many lines SceneLayer rotates between card showings — fewer when !clip isn't advertised. */
+  setPromptLines(n: number) {
+    this.promptLines = Math.max(1, n);
+  }
+
   setAfkReason(reason: string) {
     const next = reason.trim();
     if (next === this.afkReason) return;
@@ -401,9 +408,9 @@ export class Scene {
   }
 
   /**
-   * Viewers can't use commands they've never seen, so the full list leads on
-   * entry and then gets out of the way — the rotating line carries it from
-   * there. Re-armed by setVisible().
+   * Viewers can't use commands they've never seen, so the full list is the
+   * resting state: it leads on entry, steps aside for one pass of the
+   * rotating lines, then comes back — forever. Re-armed by setVisible().
    */
   showGuide() {
     if (!this.chill) return;
@@ -414,6 +421,9 @@ export class Scene {
       () => {
         this.guideOn = false;
         this.pushStatus(true);
+        // SceneLayer restarts the lines from the first when the cards go, so
+        // one pass is exactly this long
+        this.guideTimer = setTimeout(() => this.showGuide(), this.promptLines * PROMPT_MS);
       },
       Math.max(3, CONFIG.guideSeconds) * 1000,
     );

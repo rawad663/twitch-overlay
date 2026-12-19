@@ -7,7 +7,7 @@ import { CONFIG } from "@/config/config";
 import { useLatest } from "@/bus/useBus";
 import { loadLibrary, loadPlays, normalizeClips, persistLibrary, persistPlays, playCounts } from "./library";
 import { claimOnce, formatLeft } from "../claim";
-import { clipBlock, pickClip } from "./select";
+import { clipBlock, pickClip, type ClipRank } from "./select";
 
 export type Shoutout = { login: string; name: string; game: string };
 
@@ -155,7 +155,7 @@ export function useClips(opts: ClipOpts) {
   );
 
   const request = useCallback(
-    async (user: string, login: string, isMod: boolean, msgId: string): Promise<CommandOutcome> => {
+    async (user: string, login: string, rank: ClipRank, msgId: string): Promise<CommandOutcome> => {
       const o = optsRef.current;
       const enabled = libraryRef.current.filter((c) => c.enabled);
       const lim = limits();
@@ -172,6 +172,7 @@ export function useClips(opts: ClipOpts) {
         hourlyAt: [...new Set(lim.hour)],
         clipCooldown: CONFIG.clipCooldown,
         clipHourlyCap: CONFIG.clipHourlyCap,
+        exempt: rank === "mod",
       });
       /* The source that owns clips right now has the final word: when it
          refuses, it claims the request so a deferred source that can't prove
@@ -181,16 +182,16 @@ export function useClips(opts: ClipOpts) {
         return out;
       };
       if (blocked) return o.canShow && o.visible ? refuse(blocked) : blocked;
-      if (o.modsOnly && !isMod) {
-        return refuse({ cmd: "clip", ok: false, text: "over gameplay, !clip is for mods and Rawad — anyone can on the away / lounge scene" });
+      if (o.modsOnly && rank === "viewer") {
+        return refuse({ cmd: "clip", ok: false, text: "over gameplay, !clip is for subs, mods and Rawad — anyone can on the away / lounge scene" });
       }
-      if (!isMod) {
-        const left = o.cooldown("clip", login, CONFIG.clipUserCooldown);
+      if (rank !== "mod") {
+        const left = o.cooldown("clip", login, rank === "sub" ? CONFIG.clipSubCooldown : CONFIG.clipUserCooldown);
         if (left) return refuse({ cmd: "clip", ok: false, text: `cooling down for ${user} — ${formatLeft(left)} left`, leftMs: left });
       }
       const entry = pickClip(libraryRef.current, playsRef.current, lastSlug.current);
       if (!entry) return refuse({ cmd: "clip", ok: false, text: "no playable clip in the library" });
-      const got = await claim(msgId, true);
+      const got = await claim(msgId, rank !== "mod");
       if (got === "lost") return { cmd: "clip", ok: true, text: "another source handled it" };
       if (got === "cooldown") return { cmd: "clip", ok: false, text: "another request just played a clip" };
       // the claim may have waited: don't start a card on a source that went away meanwhile

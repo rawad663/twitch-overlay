@@ -112,6 +112,46 @@ export async function fetchSubBadges(auth: Auth, login: string): Promise<SubBadg
   }
 }
 
+type BadgeSets = {
+  data?: Array<{
+    set_id?: string;
+    versions?: Array<{ id?: string; title?: string; image_url_2x?: string }>;
+  }>;
+};
+
+/**
+ * Every chat badge the channel's chat can show, keyed `set/version` the way
+ * the IRC `badges` tag names them: Twitch's global set, then the channel's own
+ * (its sub and bits badges) over the top. Needs no scope. Empty on failure.
+ */
+export async function fetchChatBadges(
+  auth: Auth,
+  login: string,
+): Promise<Record<string, { url: string; title: string }>> {
+  const out: Record<string, { url: string; title: string }> = {};
+  const add = (j: BadgeSets) => {
+    for (const set of j.data ?? []) {
+      for (const v of set.versions ?? []) {
+        const url = String(v.image_url_2x ?? "");
+        if (!set.set_id || !v.id || !url.startsWith("https://")) continue;
+        out[`${set.set_id}/${v.id}`] = { url, title: String(v.title ?? "").slice(0, 40) };
+      }
+    }
+  };
+  try {
+    const global = await helix(auth, "chat/badges/global");
+    if (global.ok) add((await global.json()) as BadgeSets);
+    const id = await resolveUserId(auth, login);
+    if (id) {
+      const own = await helix(auth, "chat/badges?broadcaster_id=" + encodeURIComponent(id));
+      if (own.ok) add((await own.json()) as BadgeSets);
+    }
+  } catch {
+    /* whatever arrived is still usable */
+  }
+  return out;
+}
+
 export type ShoutoutInfo = {
   login: string;
   name: string;

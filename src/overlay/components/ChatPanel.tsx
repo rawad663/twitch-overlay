@@ -1,5 +1,6 @@
 "use client";
 
+import { badgeFor, type BadgeMap } from "../chat/badges";
 import type { ChatLine } from "../chat/feed";
 import s from "../overlay.module.css";
 
@@ -8,13 +9,28 @@ import s from "../overlay.module.css";
  * chat never goes near innerHTML — and emote ids were checked by the parser
  * before they reach a URL. Held down while a clip plays over the same spot.
  */
-export function ChatPanel({ lines, hushed }: { lines: readonly ChatLine[]; hushed: boolean }) {
+export function ChatPanel({
+  lines,
+  badges,
+  hushed,
+}: {
+  lines: readonly ChatLine[];
+  badges: BadgeMap;
+  hushed: boolean;
+}) {
   return (
     <div className={`${s.chatPanel} ${hushed ? s.hushed : ""}`}>
       <div className={s.chatHead}>Live chat</div>
       <div className={s.chatLines}>
         {lines.map((l) => (
           <div key={l.id} className={`${s.chatLine} ${l.action ? s.chatAction : ""}`}>
+            {l.badges.map((k) => {
+              const b = badgeFor(badges, k);
+              return b ? (
+                // eslint-disable-next-line @next/next/no-img-element -- static export, Twitch badge CDN
+                <img key={k} className={s.chatBadge} src={b.url} alt={b.title} />
+              ) : null;
+            })}
             <span className={s.chatUser} style={{ color: l.color }}>
               {l.user}
             </span>

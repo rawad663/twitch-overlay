@@ -169,12 +169,12 @@ async function main() {
 
     const guide = await page.$('[class*="scGuide"]');
     check("chill shows the command guide", guide !== null);
-    const cardsFit = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => ['!rain', '!balloons', '!fate', '!wave'].every(c => cards.some(card => card.textContent.includes(c))) && cards.length === 4 && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 1140 && r.right <= 1821 && r.bottom <= 1030; }));
-    check('Lounge command cards are the four chat uses, in the column', cardsFit);
+    const cardsFit = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => ['!rain', '!balloons', '!fate', '!wave'].every(c => cards.some(card => card.textContent.includes(c))) && (cards.length === 4 || (cards.length === 5 && cards.some(card => card.textContent.includes('!clip')))) && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 1100 && r.right <= 1861 && r.bottom <= 1030; }));
+    check('Lounge command cards are the ones chat uses (+ !clip with clips in rotation), in their row', cardsFit);
 
     const chat = await page.$$eval('[class*="chatLine"]', (els) => els.length);
     const chatBox = await page.locator('[class*="chatPanel"]').boundingBox();
-    check("lounge chat panel fills from chat, in its lane", chat > 0 && !!chatBox && Math.abs(chatBox.x - 1160) < 2 && Math.abs(chatBox.y - 310) < 2, `${chat} lines`);
+    check("lounge chat panel fills from chat, in its lane", chat > 0 && !!chatBox && Math.abs(chatBox.x - 1160) < 2 && Math.abs(chatBox.y - 310) < 2 && Math.abs(chatBox.height - 530) < 2, `${chat} lines`);
 
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", "chill.png") });
     await page.close();
@@ -476,7 +476,7 @@ async function main() {
     // the away source, which can't prove it's hidden, must not play it instead.
     const r0 = await runTest("!clip");
     const [h0, s0] = [await chips(hud), await chips(soon)];
-    check("viewer !clip over gameplay is mods-only", /HUD✕ over gameplay, !clip is for mods/.test(r0), r0.slice(0, 140));
+    check("viewer !clip over gameplay is subs / mods only", /HUD✕ over gameplay, !clip is for subs, mods/.test(r0), r0.slice(0, 140));
     check("a refused HUD !clip plays nowhere", h0 + s0 === 0, `HUD ${h0} · away ${s0}`);
 
     const so1 = await runTest("!so friend");
@@ -492,7 +492,8 @@ async function main() {
     check("unconfirmed scene: the HUD wins the claim", h1 === 1);
 
     const r2 = await runTest("!clip", { mod: true });
-    check("second !clip names the gate that held it", /already playing|cooldown/.test(r2), r2.slice(0, 140));
+    // mods skip every clip timer — only a clip still on screen may hold them
+    check("a mod's second !clip skips the channel cooldown", !/cooldown/.test(r2) && /HUD(✓ playing|✕ a clip is already playing)/.test(r2), r2.slice(0, 140));
 
     // OBS confirms the away source on air (what a scene switch does) — the HUD yields.
     await hud.evaluate(() => localStorage.removeItem("rawad-clip-limits"));
