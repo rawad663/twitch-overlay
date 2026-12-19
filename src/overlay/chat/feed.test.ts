@@ -9,6 +9,7 @@ const line = (id: string, login = "wick"): ChatLine => ({
   color: "#A97BFF",
   parts: [{ kind: "text", text: "hi" }],
   action: false,
+  badges: [],
 });
 
 describe("chatParts", () => {

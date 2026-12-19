@@ -28,6 +28,7 @@ function gate(over: Partial<ClipGate> = {}): ClipGate {
     hourlyAt: [],
     clipCooldown: 120,
     clipHourlyCap: 8,
+    exempt: false,
     ...over,
   };
 }
@@ -82,6 +83,14 @@ describe("clipBlock", () => {
   it("rejects a source that has stood down and a hidden source", () => {
     expect(clipBlock(gate({ canShow: false }))).not.toBeNull();
     expect(clipBlock(gate({ visible: false }))).not.toBeNull();
+  });
+
+  it("lets mods and Rawad past every timer, but not over a clip, banner or poll", () => {
+    const busy = { now: 50_000, lastGlobalAt: 40_000, hourlyAt: Array.from({ length: 8 }, () => 45_000), exempt: true };
+    expect(clipBlock(gate(busy))).toBeNull();
+    expect(clipBlock(gate({ ...busy, exempt: false }))).not.toBeNull();
+    expect(clipBlock(gate({ ...busy, playing: true }))).not.toBeNull();
+    expect(clipBlock(gate({ ...busy, bannerActive: true }))).not.toBeNull();
   });
 
   it("rejects while a clip, banner or poll is up", () => {

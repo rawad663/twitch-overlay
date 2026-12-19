@@ -6,6 +6,7 @@ import { describeLoot, type LootSummary } from "../fun/loot";
 import { balloonArgs, rainCount } from "../fun/count";
 import type { BalloonGlyph } from "./emotes";
 import type { ChatMessage, NoticeMessage, ParsedMessage } from "./parse";
+import type { ClipRank } from "../clips/select";
 
 export type { CommandOutcome } from "@/bus/types";
 
@@ -76,7 +77,7 @@ export type ChatDeps = {
   /** how much room is left before a full moon, so !moon can't complete one */
   moonHeadroom: () => number;
   /** play the least-shown clip; gates live in the hook, not here */
-  clip: (user: string, login: string, isMod: boolean, msgId: string) => CommandOutcome | Promise<CommandOutcome>;
+  clip: (user: string, login: string, rank: ClipRank, msgId: string) => CommandOutcome | Promise<CommandOutcome>;
   /** answer !lab in chat (the replier serializes across sources) */
   lab: (msgId: string) => CommandOutcome;
   /** !so: their top clip, a "go check them out" card and a chat line — one source does it */
@@ -210,9 +211,11 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
   if (c === "wave" || c === "heart" || c === "moon") {
     if (!deps.chill) return no(c, "lounge (?mode=chill) only — ignored here");
     const left =
-      c === "moon"
-        ? deps.cooldown("moon", m.login, CONFIG.moonCooldown)
-        : deps.cooldown(c, m.login, CONFIG.waveCooldown);
+      c === "wave"
+        ? 0
+        : c === "moon"
+          ? deps.cooldown("moon", m.login, CONFIG.moonCooldown)
+          : deps.cooldown(c, m.login, CONFIG.heartCooldown);
     if (left) return waiting(c, `cooling down for ${m.user}`, left);
     if (c === "wave") deps.scene.wave(m.user);
     else if (c === "heart") deps.scene.bloom(m.login);
@@ -231,7 +234,7 @@ function handleChat(m: ChatMessage, deps: ChatDeps): HandleResult {
     return ok(c, "vote counted (one per viewer)");
   }
 
-  if (c === "clip") return deps.clip(m.user, m.login, m.mod, m.id);
+  if (c === "clip") return deps.clip(m.user, m.login, m.mod ? "mod" : m.sub ? "sub" : "viewer", m.id);
   if (c === "lab") return deps.lab(m.id);
 
   // Rawad only — not mods: it plays audio over the stream and posts as the channel

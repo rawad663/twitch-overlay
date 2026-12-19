@@ -44,8 +44,8 @@ export const CONFIG = {
    */
   camera: [190, 110, 1050, 970] as [number, number, number, number],
   chillName: "Rawad663",
-  /** lines the lounge chat panel keeps; about eight fit, the rest fade off the top */
-  chatLines: 12,
+  /** lines the lounge chat panel keeps; about thirteen fit, the rest fade off the top */
+  chatLines: 18,
   /** logins whose lines stay out of the lounge chat panel (lowercase) */
   chatHide: ["streamelements", "nightbot", "streamlabs", "moobot", "fossabot", "wizebot", "soundalerts"],
   chillTagline: "Just chatting · chill stream",
@@ -58,12 +58,15 @@ export const CONFIG = {
   ],
   topicSeconds: 12,
 
-  waveCooldown: 45,
+  /** seconds one viewer waits between !heart blooms. !wave has none: comets are capped at six on screen */
+  heartCooldown: 45,
   moonCooldown: 180,
   /** seconds between any two !clip plays */
   clipCooldown: 120,
-  /** seconds one viewer must wait between !clip requests; mods skip this */
+  /** seconds one viewer must wait between !clip requests */
   clipUserCooldown: 900,
+  /** the same for subs, who can also use it over gameplay; mods and Rawad have no clip cooldowns at all */
+  clipSubCooldown: 60,
   /** rolling hour cap across the whole chat */
   clipHourlyCap: 8,
   /** hide-timer ceiling so a bad Helix duration can't strand the card */

@@ -16,6 +16,8 @@ export type ChatLine = {
   color: string;
   parts: ChatPart[];
   action: boolean;
+  /** `set/version` names; the panel looks the images up */
+  badges: string[];
 };
 
 export type FeedAction =

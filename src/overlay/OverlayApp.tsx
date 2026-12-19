@@ -57,8 +57,10 @@ import { Poll } from "./components/Poll";
 import { Oracle } from "./components/Oracle";
 import { Zones } from "./components/Zones";
 import { SceneLayer } from "./components/SceneLayer";
+import { CHILL_PROMPTS, chillPrompts } from "./engine/prompts";
 import { ChatPanel } from "./components/ChatPanel";
 import { useChatFeed } from "./hooks/useChatFeed";
+import { useChatBadges } from "./hooks/useChatBadges";
 import { BalloonLayer } from "./components/BalloonLayer";
 import { LootLayer } from "./components/LootLayer";
 import { useLoot } from "./hooks/useLoot";
@@ -113,6 +115,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const tallies = useTallies(settings.tallyDefs);
   const chatFeed = useChatFeed();
   const feedChat = chatFeed.take;
+  const chatBadges = useChatBadges({ token, clientId }, chill && !demo);
   const { cooldown, cooldownLeft } = useCooldowns();
   const loot = useLoot();
   const [sceneVisible, setSceneVisible] = useState(true);
@@ -186,6 +189,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   }, [sound, settings.volume, settings.muted]);
   const afkReasonRef = useRef(settings.afkReason);
   afkReasonRef.current = settings.afkReason;
+  // set in the effect below, read when the scene mounts
+  const promptLinesRef = useRef(CHILL_PROMPTS.length);
 
   const [director] = useState(() => new Director((cue) => sound.play(cue)));
   const [balloons] = useState(() => new BalloonField());
@@ -266,6 +271,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       });
       sceneRef.current = sc;
       sc.setAfkReason(afkReasonRef.current);
+      sc.setPromptLines(promptLinesRef.current);
       sc.mount(el);
     },
     [chill, mode, demo, params.minutes, params.banner, moon.beats, ledger],
@@ -274,6 +280,11 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   useEffect(() => {
     sceneRef.current?.setAfkReason(settings.afkReason);
   }, [settings.afkReason]);
+
+  useEffect(() => {
+    promptLinesRef.current = chillPrompts(clips.clipsOn).length;
+    sceneRef.current?.setPromptLines(promptLinesRef.current);
+  }, [clips.clipsOn]);
 
   /* OBS hide/show. Showing a source is the one-click reset — it re-arms the
      countdown and replays the chill intro. Hidden sources keep running
@@ -707,10 +718,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         user,
         msg: (p.text || "").trim(),
         mod: !!p.mod,
+        sub: false,
         glyphs: [],
         color: "",
         parts: [],
         action: false,
+        badges: [],
       };
       const live = depsRef.current;
       const deps: ChatDeps = {
@@ -862,12 +875,13 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
             mode={mode}
             chill={chill}
             guideOn={guideOn}
+            clipsOn={clips.clipsOn}
             clipPlaying={!!clips.playing}
             onCanvas={onCanvas}
           />
         )}
 
-        {chill && <ChatPanel lines={chatFeed.lines} hushed={!!clips.playing} />}
+        {chill && <ChatPanel lines={chatFeed.lines} badges={chatBadges} hushed={!!clips.playing} />}
 
         <ClipPlayer
           key={clips.playing?.startedAt ?? "idle"}

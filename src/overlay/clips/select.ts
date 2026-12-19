@@ -41,6 +41,9 @@ export function pickClip(
   return best[i] ?? null;
 }
 
+/** Who asked, for the clip gates: mods (and Rawad) skip every timer, subs get a short one. */
+export type ClipRank = "mod" | "sub" | "viewer";
+
 export type ClipGate = {
   /** this source is the one that shows clips right now (see `canShow` in OverlayApp) */
   canShow: boolean;
@@ -55,10 +58,14 @@ export type ClipGate = {
   hourlyAt: readonly number[];
   clipCooldown: number;
   clipHourlyCap: number;
+  /** mods and Rawad: past the channel cooldown and the hourly cap */
+  exempt: boolean;
 };
 
 /**
- * Every chat-side limit except the per-viewer ledger (mods skip that one).
+ * Every chat-side limit except the per-viewer ledger. An exempt request (a
+ * mod or Rawad) skips the timers but not the screen: a clip already up, a
+ * banner or a poll still hold it.
  * Null means allowed; otherwise the reason, so the dock tester can say which
  * gate held it and chat can be told how long a timer has left.
  */
@@ -71,6 +78,7 @@ export function clipBlock(g: ClipGate): CommandOutcome | null {
   if (g.playing) return no("a clip is already playing");
   if (g.bannerActive) return no("an alert banner is on screen");
   if (g.pollOpen) return no("a poll is open");
+  if (g.exempt) return null;
   const sinceLast = g.now - g.lastGlobalAt;
   if (sinceLast < g.clipCooldown * 1000) {
     const left = g.clipCooldown * 1000 - sinceLast;

@@ -71,7 +71,7 @@ export const COMMANDS: CommandInfo[] = [
     test: "!clip",
     who: "anyone",
     what: "Plays the least-shown clip from the library",
-    where: `away / lounge: anyone · over gameplay (HUD): mods and you · ${mins(CONFIG.clipCooldown)} between clips, ${mins(CONFIG.clipUserCooldown)} per viewer`,
+    where: `away / lounge: anyone · over gameplay (HUD): subs, mods and you · you and mods: no cooldown · subs: ${mins(CONFIG.clipSubCooldown)}, others: ${mins(CONFIG.clipUserCooldown)} per viewer, plus ${mins(CONFIG.clipCooldown)} between clips and ${CONFIG.clipHourlyCap} an hour`,
     live: "really plays and starts the cooldown",
   },
   {
@@ -79,14 +79,14 @@ export const COMMANDS: CommandInfo[] = [
     test: "!wave",
     who: "anyone",
     what: "A shooting star with the viewer's name",
-    where: `lounge only · ${mins(CONFIG.waveCooldown)} per viewer`,
+    where: "lounge only · no cooldown (at most 6 comets on screen)",
   },
   {
     usage: "!heart",
     test: "!heart",
     who: "anyone",
     what: "Blooms the viewer's own star",
-    where: `lounge only · ${mins(CONFIG.waveCooldown)} per viewer`,
+    where: `lounge only · ${mins(CONFIG.heartCooldown)} per viewer`,
   },
   {
     usage: "!moon",

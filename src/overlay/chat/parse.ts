@@ -1,6 +1,7 @@
 import { CONFIG } from "@/config/config";
 import { extractBalloons, type BalloonGlyph } from "./emotes";
 import { chatParts, readableColor, type ChatPart } from "./feed";
+import { badgeKeys } from "./badges";
 
 export type ChatMessage = {
   kind: "chat";
@@ -11,6 +12,8 @@ export type ChatMessage = {
   user: string;
   msg: string;
   mod: boolean;
+  /** subscribed (founders included) — subs can !clip over gameplay */
+  sub: boolean;
   glyphs: BalloonGlyph[];
   /** chat-panel colour, already lifted for a dark sky */
   color: string;
@@ -18,6 +21,8 @@ export type ChatMessage = {
   parts: ChatPart[];
   /** a /me line */
   action: boolean;
+  /** `set/version` names from the badges tag, for the lounge chat panel */
+  badges: string[];
 };
 
 export type NoticeMessage = {
@@ -94,8 +99,10 @@ export function parse(raw: string): ParsedMessage | null {
     user: tags["display-name"] || m[1]!,
     msg: body.replace(INVISIBLE, "").trim(),
     mod: tags["mod"] === "1" || /broadcaster|moderator/.test(badges),
+    sub: tags["subscriber"] === "1" || /(^|,)(subscriber|founder)\//.test(badges),
     glyphs: extractBalloons(body, tags["emotes"] ?? "", CONFIG.balloonPerMessage),
     color: readableColor(tags["color"] ?? ""),
+    badges: badgeKeys(badges),
     ...feedBody(m[2]!, tags["emotes"] ?? ""),
   };
 }

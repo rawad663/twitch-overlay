@@ -29,6 +29,9 @@ const CHATTER = [
 /** chat colours as people actually pick them, dark blue included */
 const COLORS = ["#FF4500", "#1E90FF", "#9ACD32", "#0000FF", "#DAA520", "#FF69B4", ""];
 
+/** badge sets as a real chat mixes them — most people wear none */
+const BADGES = ["", "", "subscriber/0", "subscriber/0,premium/1", "vip/1", "moderator/1,subscriber/0", "premium/1"];
+
 const EMOJIS = ["🔥", "😂", "💜", "⭐", "🌙", "💀", "🎉", "❤️", "😎", "✨", "🥹", "🫡"];
 
 const pick = <T,>(a: readonly T[]): T => a[(Math.random() * a.length) | 0]!;
@@ -74,7 +77,7 @@ export function startDemo({
     const text = Math.random() < 0.2 ? "Kappa " + pick(CHATTER) : pick(CHATTER);
     d.vibe(text);
     if (chat) {
-      const tags = `color=${pick(COLORS)};display-name=${who};id=demo-${++seq}${text.startsWith("Kappa") ? ";emotes=25:0-4" : ""}`;
+      const tags = `badges=${pick(BADGES)};color=${pick(COLORS)};display-name=${who};id=demo-${++seq}${text.startsWith("Kappa") ? ";emotes=25:0-4" : ""}`;
       const m = parse(`@${tags} :${who}!${who}@${who}.tmi.twitch.tv PRIVMSG #demo :${text}`);
       if (m) chat(m);
     }
