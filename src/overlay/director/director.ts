@@ -1,6 +1,6 @@
 import { CONFIG } from "@/config/config";
+import { cueFor, type SoundCue } from "../audio/cues";
 import { NEVER_SHED, TIERS, type AlertType } from "./tiers";
-import type { AlertSound } from "../audio/sound";
 
 export type AlertEvent = {
   id: number;
@@ -13,8 +13,10 @@ export type AlertEvent = {
   tier: string | null;
   /** logins already merged into this event, so a second follow joins the first */
   names: string[];
-  /** bits accumulated, for the cheer coalescing window */
-  bits?: number;
+  /** what the sound scales with — bits, raid viewers or gifted subs */
+  amount?: number;
+  /** sub plan 1–3; Prime counts as 1 */
+  plan?: 1 | 2 | 3;
 };
 
 /**
@@ -34,9 +36,9 @@ export class Director {
   private listeners = new Set<(e: AlertEvent | null) => void>();
 
   /** Fired once when the banner starts, not when pending alerts merge. */
-  private onSound?: (name: AlertSound) => void;
+  private onSound?: (cue: SoundCue) => void;
 
-  constructor(onSound?: (name: AlertSound) => void) {
+  constructor(onSound?: (cue: SoundCue) => void) {
     this.onSound = onSound;
   }
 
@@ -114,11 +116,9 @@ export class Director {
 
   private render(evt: AlertEvent) {
     this.showing = evt;
-    if (evt.type === "follow" || evt.type === "sub" || evt.type === "gift" || evt.type === "massgift" || evt.type === "raid") {
-      this.onSound?.(evt.type);
-    } else if (evt.type === "cheer" || evt.type === "bigcheer") {
-      this.onSound?.("cheer");
-    }
+    // read here, not at push: a cheer that merged while queued has grown since
+    const cue = cueFor(evt);
+    if (cue) this.onSound?.(cue);
     this.emit();
 
     setTimeout(() => {

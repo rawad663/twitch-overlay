@@ -5,6 +5,7 @@ import { Vibe } from "./vibe";
 import type { SessionLedger } from "./session";
 import type { Bloom, Dust, Mote, SceneStatus, Shot, Star } from "./types";
 import { drawFrame } from "./draw";
+import { SCENE_PROMPTS, PROMPT_MS } from "./prompts";
 
 export type SceneOptions = {
   chill: boolean;
@@ -12,6 +13,8 @@ export type SceneOptions = {
   demo: boolean;
   /** initial countdown from ?min=, re-read on every OBS show */
   minutes: number | null;
+  /** `?banner=` override, so stars stay out from under a moved banner */
+  banner?: Rect | null;
   /** the moon's `beats` array — shared, not copied */
   beats: number[];
   /** night's sky from a previous source; stars are re-placed for this layout */
@@ -61,6 +64,7 @@ export class Scene {
   private destroyed = false;
   private lastStatus = 0;
   private guideTimer: ReturnType<typeof setTimeout> | null = null;
+  private promptLines = SCENE_PROMPTS.length;
   private bc: BroadcastChannel | null = null;
   private opts: SceneOptions;
 
@@ -87,16 +91,9 @@ export class Scene {
     this.moonR = moon.r;
 
     /* Away modes: the HUD source is layered on top, so nothing of ours may
-       land in its lanes — plus our own text blocks. Chill: no HUD is layered,
-       so the only keep-outs are the camera frame and our own copy. */
-    this.blocked = opts.chill
-      ? keepOut(true)
-      : [
-          ...keepOut(false),
-          [150, 240, 860, 320], // our own status block
-          [150, 860, 500, 170], // our own goal bars
-          [1140, 880, 670, 130], // our own prompt
-        ];
+       land in its lanes — plus our own blocks. Chill: no HUD is layered, so
+       the only keep-outs are the camera frame and our own copy. */
+    this.blocked = keepOut(opts.chill, opts.banner);
   }
 
   /* ── geometry ── */
@@ -108,6 +105,12 @@ export class Scene {
     const clear = this.moonR + 60;
     if (dx * dx + dy * dy < clear * clear) return false;
     if (x < 60 || x > 1880 || y < 50 || y > 1040) return false;
+    if (this.chill) {
+      // outside the energy orbit and its motes, so no name lands on the ring
+      const c = this.cam();
+      const cr = c.r + 70;
+      if ((x - c.cx) ** 2 + (y - c.cy) ** 2 < cr * cr) return false;
+    }
     return !this.blocked.some(
       ([bx, by, bw, bh]) =>
         x > bx - 40 && x < bx + bw + 40 && y > by - 30 && y < by + bh + 30,
@@ -279,6 +282,11 @@ export class Scene {
     this.share();
   }
 
+  /** How many lines SceneLayer rotates between card showings — fewer when !clip isn't advertised. */
+  setPromptLines(n: number) {
+    this.promptLines = Math.max(1, n);
+  }
+
   setAfkReason(reason: string) {
     const next = reason.trim();
     if (next === this.afkReason) return;
@@ -347,7 +355,6 @@ export class Scene {
           off: Math.random() * 16,
         });
       }
-      this.showGuide();
     }
 
     try {
@@ -384,7 +391,7 @@ export class Scene {
       if (this.opts.mode === "brb") this.brb(min ?? undefined);
       else if (this.opts.mode === "soon") this.soon(min ?? undefined);
       else if (this.opts.mode === "afk") this.afk();
-      else if (this.chill) this.showGuide(); // replay the intro on entry
+      this.showGuide(); // the cards lead again on every entry
       this.paused = false;
       this.start();
     } else {
@@ -393,12 +400,11 @@ export class Scene {
   }
 
   /**
-   * Viewers can't use commands they've never seen, so the full list leads on
-   * entry and then gets out of the way — the rotating line carries it from
-   * there. Re-armed by setVisible().
+   * Viewers can't use commands they've never seen, so the full list is the
+   * resting state: it leads on entry, steps aside for one pass of the
+   * rotating lines, then comes back — forever. Re-armed by setVisible().
    */
   showGuide() {
-    if (!this.chill) return;
     if (this.guideTimer) clearTimeout(this.guideTimer);
     this.guideOn = true;
     this.pushStatus(true);
@@ -406,6 +412,9 @@ export class Scene {
       () => {
         this.guideOn = false;
         this.pushStatus(true);
+        // SceneLayer restarts the lines from the first when the cards go, so
+        // one pass is exactly this long
+        this.guideTimer = setTimeout(() => this.showGuide(), this.promptLines * PROMPT_MS);
       },
       Math.max(3, CONFIG.guideSeconds) * 1000,
     );

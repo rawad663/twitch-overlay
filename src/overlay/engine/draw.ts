@@ -1,5 +1,5 @@
 import { CONFIG } from "@/config/config";
-import { STAGE_H, STAGE_W } from "@/design/stage";
+import { CHILL_COLUMN_X, STAGE_H, STAGE_W } from "@/design/stage";
 import type { Scene } from "./scene";
 
 type G = CanvasRenderingContext2D;
@@ -17,10 +17,12 @@ export function drawFrame(g: G, sc: Scene, now: number) {
   const v = sc.chill ? sc.vibe.step(sc.beats, CONFIG.fullMoonMessages) : null;
 
   // Backdrop. Away modes keep their literal colours so nothing about the
-  // existing scene shifts; chill reads its palette off the vibe instead.
+  // existing scene shifts; chill reads its palette off the vibe instead, and
+  // lights the sky from the camera rather than the moon — you are the source.
+  const cam = sc.chill ? sc.cam() : null;
   const bg = g.createRadialGradient(
-    sc.chill ? sc.moonX : 1360,
-    sc.chill ? sc.moonY : 360,
+    cam ? cam.cx : 1360,
+    cam ? cam.cy : 360,
     80,
     960,
     540,
@@ -104,6 +106,17 @@ function drawCamera(g: G, sc: Scene, t: number) {
   const y = c.cy - c.r;
   const d = c.r * 2;
   const energy = sc.energy();
+
+  // rim light: the brightest thing in the sky sits right outside the frame,
+  // so the eye lands on the camera before the moon. Painted before the hole,
+  // which then clears whatever of it fell inside.
+  const rim = g.createRadialGradient(c.cx, c.cy, c.r * 0.96, c.cx, c.cy, c.r * 1.32);
+  rim.addColorStop(0, sc.vibe.rgb("glow", 0.2 + 0.16 * energy));
+  rim.addColorStop(1, sc.vibe.rgb("glow", 0));
+  g.fillStyle = rim;
+  g.beginPath();
+  g.arc(c.cx, c.cy, c.r * 1.32, 0, TAU);
+  g.fill();
 
   g.save();
   g.beginPath();
@@ -215,9 +228,10 @@ function drawOrbit(g: G, sc: Scene, c: { cx: number; cy: number; r: number }, en
  */
 function drawNebula(g: G, sc: Scene, t: number) {
   const energy = sc.energy();
+  const c = sc.cam();
   const blobs: Array<[number, number, number, "glow" | "top", number]> = [
-    [1450, 300, 520, "glow", 0.05],
-    [640, 760, 620, "top", 0.07],
+    [c.cx, c.cy, c.r * 1.6, "glow", 0.08],
+    [1480, 780, 560, "top", 0.06],
   ];
   blobs.forEach(([bx, by, br, key, alpha], i) => {
     const x = bx + 40 * Math.sin(t * 0.045 + i * 2.1);
@@ -231,14 +245,13 @@ function drawNebula(g: G, sc: Scene, t: number) {
 }
 
 /**
- * The identity block above the frame: wordmark, swoosh, tagline, a slowly
+ * The identity block at the top of the column right of the frame: wordmark, swoosh, tagline, a slowly
  * rotating line and a live readout of the room. Every string comes from CONFIG
  * — chat text never reaches this; the vibe only ever counts words and throws
  * them away.
  */
 function drawNameplate(g: G, sc: Scene, now: number, t: number) {
-  const c = sc.cam();
-  const cx = c.cx;
+  const cx = CHILL_COLUMN_X;
   const energy = sc.energy(now);
 
   g.textAlign = "center";
@@ -250,7 +263,9 @@ function drawNameplate(g: G, sc: Scene, now: number, t: number) {
   g.shadowBlur = 18 + 14 * energy;
   g.font = "700 72px 'Barlow Condensed', Rajdhani, sans-serif";
   g.fillStyle = "#F3EEE4";
-  g.fillText(CONFIG.chillName, cx, 118);
+  g.fillText(CONFIG.chillName, cx, 150);
+  // the swoosh overhangs the name by a little either side, whatever its length
+  const half = g.measureText(CONFIG.chillName).width / 2 + 22;
   g.restore();
 
   // swoosh — a brush stroke under the name, breathing with the room
@@ -259,13 +274,13 @@ function drawNameplate(g: G, sc: Scene, now: number, t: number) {
   g.lineWidth = 3;
   g.lineCap = "round";
   g.beginPath();
-  g.moveTo(cx - 132, 134);
-  g.quadraticCurveTo(cx, 146 + 2 * Math.sin(t * 0.8), cx + 132, 130);
+  g.moveTo(cx - half, 166);
+  g.quadraticCurveTo(cx, 178 + 2 * Math.sin(t * 0.8), cx + half, 162);
   g.stroke();
   g.restore();
 
   g.fillStyle = "rgba(243,238,228,.4)";
-  tracked(g, CONFIG.chillTagline, cx, 172, 12, 0.34);
+  tracked(g, CONFIG.chillTagline, cx, 204, 12, 0.34);
 
   // rotating topic, crossfaded so nothing ever pops. Derived from the clock,
   // so it needs no state and two sources stay in step.
@@ -277,7 +292,7 @@ function drawNameplate(g: G, sc: Scene, now: number, t: number) {
     const fade = Math.min(1, into / 0.06, (1 - into) / 0.06);
     g.font = "500 22px Rajdhani, sans-serif";
     g.fillStyle = `rgba(243,238,228,${0.62 * Math.max(0, fade)})`;
-    g.fillText(topics[slot % topics.length]!, cx, 214);
+    g.fillText(topics[slot % topics.length]!, cx, 246);
   }
 
   // live readout of the room, off the same 60s window the moon reads
@@ -290,7 +305,7 @@ function drawNameplate(g: G, sc: Scene, now: number, t: number) {
       ? `1 soul in the sky · ${live} msg/min`
       : `${souls} souls in the sky · ${live} msg/min`,
     cx,
-    252,
+    280,
     11,
     0.3,
   );
@@ -323,9 +338,10 @@ function drawMoonBig(g: G, sc: Scene, now: number, _t: number) {
 
   if (p >= 1 && !sc.moonFull) sc.moonFull = true;
 
-  // glow
+  // glow — dimmer in chill, where the camera's rim light should win. A full
+  // moon is a gain and keeps its ember at full strength either way.
   const glow = g.createRadialGradient(cx, cy, r * 0.7, cx, cy, r * 2.05);
-  glow.addColorStop(0, sc.moonFull ? "rgba(232,163,61,.34)" : "rgba(122,47,242,.30)");
+  glow.addColorStop(0, sc.moonFull ? "rgba(232,163,61,.34)" : sc.chill ? "rgba(122,47,242,.16)" : "rgba(122,47,242,.30)");
   glow.addColorStop(1, "rgba(122,47,242,0)");
   g.fillStyle = glow;
   g.beginPath();

@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PRESENCE_KEY, type AlertKind, type HelloPayload, type Settings, type Totals } from "@/bus/types";
+import {
+  PRESENCE_KEY,
+  type AlertKind,
+  type CommandOutcome,
+  type HelloPayload,
+  type Settings,
+  type SourceView,
+  type Totals,
+} from "@/bus/types";
 import { BUILD } from "@/bus/types";
 import { writeJSON } from "@/bus/storage";
 import { SharedFollows } from "@/bus/follows";
@@ -34,13 +42,14 @@ import type { SceneStatus } from "./engine/types";
 import { Irc, type IrcStatus } from "./chat/irc";
 import { LabChat } from "./chat/lab";
 import { labActive } from "@/config/lab";
-import { handle } from "./chat/handle";
+import { handle, type ChatDeps } from "./chat/handle";
+import type { ChatMessage } from "./chat/parse";
+import { claimOnce, formatLeft } from "./claim";
 import type { BalloonGlyph } from "./chat/emotes";
 import { EventSub, type EventSubStatus } from "./twitch/eventsub";
 import { Milestones, EMPTY_TOTALS } from "./twitch/milestones";
 import { startDemo } from "./demo";
 
-import { Rail } from "./components/Rail";
 import { Strip } from "./components/Strip";
 import { LabCard } from "./components/LabCard";
 import { Goals } from "./components/Goals";
@@ -48,14 +57,21 @@ import { Poll } from "./components/Poll";
 import { Oracle } from "./components/Oracle";
 import { Zones } from "./components/Zones";
 import { SceneLayer } from "./components/SceneLayer";
+import { AWAY_LOOT, HUD_LANES, SUPPORT_SPOT, type Rect } from "@/design/stage";
+import { SCENE_PROMPTS, scenePrompts } from "./engine/prompts";
+import { ChatPanel } from "./components/ChatPanel";
+import { useChatFeed } from "./hooks/useChatFeed";
+import { useChatBadges } from "./hooks/useChatBadges";
 import { BalloonLayer } from "./components/BalloonLayer";
+import { LootLayer } from "./components/LootLayer";
+import { useLoot } from "./hooks/useLoot";
 import { ClipPlayer } from "./components/ClipPlayer";
 import { OAuthHelper } from "./components/OAuthHelper";
 import { useClips } from "./clips/useClips";
 import { useSupportCards } from "./cards/useSupportCards";
 import { cardSrcs, useCardImageUrls } from "./cards/images";
 import { SupportCard } from "./components/SupportCard";
-import { fetchClip } from "./twitch/helix";
+import { fetchClip, fetchShoutout } from "./twitch/helix";
 import { trailerDue } from "./trailer/trailer";
 import s from "./overlay.module.css";
 
@@ -98,11 +114,51 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
 
   const poll = usePoll();
   const tallies = useTallies(settings.tallyDefs);
-  const { cooldown, clear: clearCooldown } = useCooldowns();
+  const chatFeed = useChatFeed();
+  const feedChat = chatFeed.take;
+  const chatBadges = useChatBadges({ token, clientId }, scene && !demo);
+  const { cooldown, cooldownLeft } = useCooldowns();
+  // the away scene drops loot in its open middle, beside its banner rather than under it
+  const lootAvoid = useMemo((): readonly Rect[] => (scene ? [params.banner ?? HUD_LANES.banner] : []), [scene, params.banner]);
+  const loot = useLoot(scene ? AWAY_LOOT : HUD_LANES.loot, lootAvoid);
   const [sceneVisible, setSceneVisible] = useState(true);
+  // true once OBS has actually reported visibility (see HelloPayload.visibleKnown)
+  const [visKnown, setVisKnown] = useState(false);
+  const where: SourceView = chill ? "chill" : scene ? "away" : "hud";
+  /* The HUD is layered over the away scene in OBS, so while brb / soon / afk
+     is up both sources are on air. The HUD stands down then and the scene's
+     pip takes clips; otherwise two cards would play with doubled audio. */
+  const [awayUp, setAwayUp] = useState(false);
+  /* …and the dock is not the only way an away scene gets on air: an OBS scene
+     switch, a `?mode=soon` URL or a HUD reload all bypass it. So the HUD also
+     listens to the scene sources' heartbeat and yields to any that OBS has
+     confirmed visible. */
+  const sceneBeats = useRef(new Map<string, { onAir: boolean; at: number }>());
+  const [sceneOnAir, setSceneOnAir] = useState(false);
+  useEffect(() => {
+    if (!bus || scene) return;
+    return bus.on("hello", (p, msg) => {
+      if (p.role !== "scene" || !p.visibleKnown) return;
+      sceneBeats.current.set(msg.from, { onAir: !!p.visible, at: Date.now() });
+    });
+  }, [bus, scene]);
+  useInterval(
+    () => {
+      const now = Date.now();
+      let on = false;
+      for (const [id, b] of sceneBeats.current) {
+        if (now - b.at > 6000) sceneBeats.current.delete(id);
+        else if (b.onAir) on = true;
+      }
+      setSceneOnAir(on);
+    },
+    scene ? null : 1000,
+  );
 
   const clips = useClips({
-    scene,
+    canShow: scene || (!awayUp && !sceneOnAir),
+    preferred: scene ? visKnown : true,
+    modsOnly: !scene,
     visible: sceneVisible,
     bannerActive: !!banner,
     pollOpen: !!poll.poll,
@@ -113,6 +169,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const cards = useSupportCards(settings, labNow);
   const { replace: replaceCards, show: showCard, next: nextCard, snapshot: cardSnapshot } = cards;
   const cardsOn = cards.library.on;
+  /* While an away scene is up (or OBS confirms one on air), it draws the
+     banner, poll, balloons, rain, loot and support card itself, so it works
+     with or without this HUD layered over it. The HUD stands back then, or
+     the layered setup would show everything twice. */
+  const hudYields = !scene && (awayUp || sceneOnAir);
+  const handsOff = useLatest(hudYields);
   const [cardRev, setCardRev] = useState(0);
   const cardUrls = useCardImageUrls(cardSrcs(cards.library.cards), { token, clientId }, cardRev);
 
@@ -136,8 +198,10 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   }, [sound, settings.volume, settings.muted]);
   const afkReasonRef = useRef(settings.afkReason);
   afkReasonRef.current = settings.afkReason;
+  // set in the effect below, read when the scene mounts
+  const promptLinesRef = useRef(SCENE_PROMPTS.length);
 
-  const [director] = useState(() => new Director((n) => sound.play(n)));
+  const [director] = useState(() => new Director((cue) => sound.play(cue)));
   const [balloons] = useState(() => new BalloonField());
 
   useEffect(() => {
@@ -206,6 +270,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         mode,
         demo,
         minutes: params.minutes,
+        banner: params.banner,
         beats: moon.beats.current,
         session: ledger,
         onStatus: (st) => {
@@ -215,14 +280,20 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       });
       sceneRef.current = sc;
       sc.setAfkReason(afkReasonRef.current);
+      sc.setPromptLines(promptLinesRef.current);
       sc.mount(el);
     },
-    [chill, mode, demo, params.minutes, moon.beats, ledger],
+    [chill, mode, demo, params.minutes, params.banner, moon.beats, ledger],
   );
 
   useEffect(() => {
     sceneRef.current?.setAfkReason(settings.afkReason);
   }, [settings.afkReason]);
+
+  useEffect(() => {
+    promptLinesRef.current = scenePrompts(clips.clipsOn).length;
+    sceneRef.current?.setPromptLines(promptLinesRef.current);
+  }, [clips.clipsOn]);
 
   /* OBS hide/show. Showing a source is the one-click reset — it re-arms the
      countdown and replays the chill intro. Hidden sources keep running
@@ -236,6 +307,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       const visible = detail ? detail.visible !== false : true;
       sound.setFollowVisible((!scene || chill) && visible);
       setSceneVisible(visible);
+      setVisKnown(true);
       if (!visible) flushSession();
       sceneRef.current?.setVisible(visible);
       balloons.setVisible(visible);
@@ -245,6 +317,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       window.obsstudio.onVisibilityChange = (v: boolean) => {
         sound.setFollowVisible((!scene || chill) && !!v);
         setSceneVisible(!!v);
+        setVisKnown(true);
         if (!v) flushSession();
         sceneRef.current?.setVisible(!!v);
         balloons.setVisible(!!v);
@@ -293,12 +366,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
     [director],
   );
 
+  // the per-viewer gate lives in handle(), so the dock's button is never rate-limited
   const rollFate = useCallback(
     (user: string, lines: readonly string[]) => {
-      if (!cooldown("fate", user, CONFIG.fateCooldown)) return;
       say(`The moon answers ${user} —`, pick(lines));
     },
-    [cooldown, say],
+    [say],
   );
   const fate = useCallback((user: string) => rollFate(user, FATES), [rollFate]);
   const fatePoe = useCallback((user: string) => rollFate(user, FATES_POE), [rollFate]);
@@ -317,8 +390,14 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
           return alerts.gift(u, "someone_else");
         case "massgift":
           return alerts.massGift(u, 20);
+        case "sub2":
+          return alerts.sub(u, 1, "2000");
+        case "sub3":
+          return alerts.sub(u, 1, "3000");
         case "raid":
-          return alerts.raid(u, 137);
+          return alerts.raid(u, 30);
+        case "bigraid":
+          return alerts.raid(u, 500);
         case "cheer":
           return alerts.cheer(u, 250);
         case "bigcheer":
@@ -354,10 +433,55 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
     [alerts, ping, balloons],
   );
 
+  /* ── !so ──
+     Goes wherever clips go right now (HUD over gameplay, the scene's chat column when an
+     away / lounge source is on air), claimed so exactly one source looks the
+     channel up, plays the clip and posts the line. */
+  const clipOwner = useLatest({
+    canShow: scene || (!awayUp && !sceneOnAir),
+    visible: sceneVisible,
+    preferred: scene ? visKnown : true,
+  });
+  const playShoutout = clips.playShoutout;
+  const shoutout = useCallback(
+    async (login: string, msgId: string, test = false): Promise<CommandOutcome> => {
+      const no = (text: string): CommandOutcome => ({ cmd: "so", ok: false, text });
+      const own = clipOwner.current;
+      if (!own.canShow) return no("the away / lounge source on air does it");
+      if (!own.visible) return no("this source is hidden in OBS");
+      if (!own.preferred) await new Promise((r) => setTimeout(r, 400));
+      if (!(await claimOnce(`so:${msgId || Math.random().toString(36)}`))) {
+        return { cmd: "so", ok: true, text: "another source is doing it" };
+      }
+      if (!token || !clientId) return no("needs the Twitch sign-in (Milestones) to look the channel up");
+      const so = await fetchShoutout({ token, clientId }, login);
+      if (!so) return no(`no Twitch channel called "${login}" (or Twitch didn't answer)`);
+
+      const line = `Go check out ${so.name} at https://twitch.tv/${so.login}${so.game ? ` — they were last playing ${so.game}` : ""}!`;
+      if (so.clip) playShoutout(so.clip, { login: so.login, name: so.name, game: so.game });
+      else say("Go check them out —", `${so.name} · twitch.tv/${so.login}${so.game ? ` · ${so.game}` : ""}`);
+
+      const lab = labChat.current;
+      const blocked = lab ? lab.blocked() : "demo mode";
+      let chat: string;
+      if (blocked) chat = `chat line NOT sent: ${blocked}`;
+      else if (test) chat = "chat line ready (not sent from the tester)";
+      else {
+        void lab!.say(line);
+        chat = "chat line sent";
+      }
+      const shown = so.clip ? `playing “${so.clip.title}”` : "they have no clips — banner instead";
+      return { cmd: "so", ok: true, text: `shoutout to ${so.name} — ${shown} · ${chat}` };
+    },
+    [clipOwner, token, clientId, playShoutout, say],
+  );
+
   /* ── chat ── */
   const deps = useMemo(
-    () => ({
+    (): ChatDeps => ({
       chill,
+      where,
+      handsOff: () => handsOff.current,
       ping,
       star: (login: string, name: string) => {
         ledger.star(login, name);
@@ -369,21 +493,36 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         scheduleSave();
       },
       balloons: (glyphs: BalloonGlyph[]) => balloons.spawn(glyphs),
+      balloonBurst: (glyphs: BalloonGlyph[]) => balloons.burst(glyphs),
+      rain: (count: number) => balloons.rain(count),
       alerts: {
         welcome: (u: string) => alerts.welcome(u),
-        sub: (u: string, m?: string | number) => alerts.sub(u, m),
-        gift: (u: string, r?: string) => alerts.gift(u, r),
-        massGift: (u: string, c?: string | number) => alerts.massGift(u, c),
+        sub: (u: string, m?: string | number, p?: string) => alerts.sub(u, m, p),
+        gift: (u: string, r?: string, p?: string) => alerts.gift(u, r, p),
+        massGift: (u: string, c?: string | number, p?: string) => alerts.massGift(u, c, p),
         raid: (u: string, v?: string | number) => alerts.raid(u, v),
         cheer: (u: string, b?: string | number) => alerts.cheer(u, b),
       },
       scene: {
         wave: (n: string) => sceneRef.current?.wave(n),
         bloom: (l: string) => sceneRef.current?.bloom(l),
-        brb: (m?: string) => sceneRef.current?.brb(m),
-        soon: (m?: string) => sceneRef.current?.soon(m),
-        afk: () => sceneRef.current?.afk(),
-        back: () => sceneRef.current?.back(),
+        // the HUD has no scene, but it still has to hand clips over
+        brb: (m?: string) => {
+          setAwayUp(true);
+          sceneRef.current?.brb(m);
+        },
+        soon: (m?: string) => {
+          setAwayUp(true);
+          sceneRef.current?.soon(m);
+        },
+        afk: () => {
+          setAwayUp(true);
+          sceneRef.current?.afk();
+        },
+        back: () => {
+          setAwayUp(false);
+          sceneRef.current?.back();
+        },
       },
       fate,
       fatePoe,
@@ -402,12 +541,37 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         return first;
       },
       cooldown,
+      cooldownLeft,
+      loot: loot.drop,
       moonHeadroom: () =>
         Math.max(0, CONFIG.fullMoonMessages - moon.beats.current.length - 1),
       clip: clips.request,
+      lab: (msgId: string): CommandOutcome => {
+        const lab = labChat.current;
+        if (!lab) return { cmd: "lab", ok: false, text: "chat replies are off in demo mode" };
+        const blocked = lab.blocked();
+        if (blocked) return { cmd: "lab", ok: false, text: blocked };
+        const left = lab.labLeft();
+        // no leftMs: the answer is already sitting in chat, a "cooldown" reply would be noise
+        if (left) return { cmd: "lab", ok: false, text: `answered ${formatLeft(15000 - left)} ago — next answer in ${formatLeft(left)}` };
+        void lab.reply(msgId);
+        return { cmd: "lab", ok: true, text: "replying in chat" };
+      },
+      shoutout: (login: string, msgId: string) => shoutout(login, msgId),
     }),
-    [chill, ping, ledger, scheduleSave, alerts, fate, fatePoe, say, testAlert, tallies, poll, cooldown, moon, clips.request, balloons],
+    [shoutout, chill, where, ping, ledger, scheduleSave, alerts, fate, fatePoe, say, testAlert, tallies, poll, cooldown, cooldownLeft, loot.drop, moon, clips.request, balloons],
   );
+
+  /** A viewer whose command is held by a timer hears so in chat, threaded under their message. */
+  const tellViewer = useCallback((m: ChatMessage, o: CommandOutcome | null) => {
+    if (!o?.leftMs || !m.id) return;
+    void labChat.current?.cooldownReply(
+      m.id,
+      m.login,
+      o.cmd,
+      `@${m.user} !${o.cmd} is on cooldown — try again in ${formatLeft(o.leftMs)}`,
+    );
+  }, []);
 
   // The IRC socket outlives any single render, so it reaches the current
   // dispatch table through a ref rather than being torn down per keystroke.
@@ -429,16 +593,19 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         chill,
         deps: () => depsRef.current,
         scene: () => sceneRef.current,
+        chat: scene ? feedChat : undefined,
       });
     }
 
     const irc = new Irc((m) => {
-      if (m.kind === "chat" && m.msg.trim().toLowerCase() === "!lab") void labChat.current?.reply();
-      handle(m, depsRef.current);
+      // only the scenes show chat; the HUD sits over a game that has its own
+      if (scene) feedChat(m);
+      const r = handle(m, depsRef.current);
+      if (r && m.kind === "chat") void Promise.resolve(r).then((o) => tellViewer(m, o));
     }, setIrcStatus);
     irc.connect();
     return () => irc.destroy();
-  }, [demo, chill, depsRef]);
+  }, [demo, chill, scene, depsRef, tellViewer, feedChat]);
 
   useEffect(() => {
     if (demo || !bus) return;
@@ -486,10 +653,22 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   useEffect(() => {
     if (!bus) return;
     const off = [
-      bus.on("away.brb", (p) => sceneRef.current?.brb(p.minutes)),
-      bus.on("away.soon", (p) => sceneRef.current?.soon(p.minutes)),
-      bus.on("away.afk", () => sceneRef.current?.afk()),
-      bus.on("away.back", () => sceneRef.current?.back()),
+      bus.on("away.brb", (p) => {
+        setAwayUp(true);
+        sceneRef.current?.brb(p.minutes);
+      }),
+      bus.on("away.soon", (p) => {
+        setAwayUp(true);
+        sceneRef.current?.soon(p.minutes);
+      }),
+      bus.on("away.afk", () => {
+        setAwayUp(true);
+        sceneRef.current?.afk();
+      }),
+      bus.on("away.back", () => {
+        setAwayUp(false);
+        sceneRef.current?.back();
+      }),
       bus.on("away.reset", () => sceneRef.current?.again()),
       bus.on("tally.bump", (p) => tallies.bump(p.key, parseInt(String(p.delta), 10) || 0)),
       bus.on("tally.set", (p) => tallies.set(p.key, Math.max(0, parseInt(String(p.value), 10) || 0))),
@@ -503,7 +682,6 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       }),
       bus.on("oracle.fate", (p) => {
         const u = p.user || "the panel";
-        clearCooldown("fate", u); // the panel shouldn't be rate-limited
         fate(u);
       }),
       bus.on("settings", (p) => {
@@ -521,17 +699,74 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       }),
       bus.on("card.show", (p) => showCard(p.id)),
       bus.on("card.next", () => nextCard()),
-      bus.on("clip.play", (p) => clips.playNow(p.slug, "the panel")),
+      bus.on("clip.play", (p, msg) => void clips.playNow(p.slug, "the panel", msg.id)),
       bus.on("clip.stop", () => clips.stop()),
       bus.on("clip.resolve", (p) => {
-        if (!params.token || !params.clientId || !p.slug) return;
-        void fetchClip({ token: params.token, clientId: params.clientId }, p.slug).then((meta) => {
+        if (!token || !clientId || !p.slug) return;
+        void fetchClip({ token, clientId }, p.slug).then((meta) => {
           if (meta) bus.send("clip.meta", meta);
         });
       }),
     ];
     return () => off.forEach((fn) => fn());
-  }, [bus, tallies, poll, testAlert, say, fate, clearCooldown, clips.replace, clips.playNow, clips.stop, replaceCards, showCard, nextCard, params.token, params.clientId]);
+  }, [bus, tallies, poll, testAlert, say, fate, clips.replace, clips.playNow, clips.stop, replaceCards, showCard, nextCard, token, clientId]);
+
+  /* ── bus: the dock's command tester ──
+     The line goes through the SAME handle() as real chat, against this
+     source's real state, so "works in the tester" means "works on stream".
+     Two things are dry-run because they would post to the real channel: the
+     !lab answer and the cooldown reply. Their readiness is reported instead. */
+  useEffect(() => {
+    if (!bus) return;
+    return bus.on("chat.test", (p, msg) => {
+      const user = (p.user || "test_viewer").trim();
+      const m: ChatMessage = {
+        kind: "chat",
+        id: msg.id,
+        bits: 0,
+        login: user.toLowerCase(),
+        user,
+        msg: (p.text || "").trim(),
+        mod: !!p.mod,
+        sub: false,
+        glyphs: [],
+        color: "",
+        parts: [],
+        action: false,
+        badges: [],
+      };
+      const live = depsRef.current;
+      const deps: ChatDeps = {
+        ...live,
+        // a test line should never greet test_viewer with a banner that then blocks !clip
+        firstMessage: () => false,
+        shoutout: (login, id) => shoutout(login, id, true),
+        lab: () => {
+          const lab = labChat.current;
+          if (!lab) return { cmd: "lab", ok: false, text: "chat replies are off in demo mode" };
+          const blocked = lab.blocked();
+          if (blocked) return { cmd: "lab", ok: false, text: blocked };
+          const left = lab.labLeft();
+          if (left) return { cmd: "lab", ok: false, text: `shared cooldown — ${formatLeft(left)} left` };
+          return { cmd: "lab", ok: true, text: "ready — would answer in chat (not sent from the tester)" };
+        },
+      };
+      void Promise.resolve(handle(m, deps)).then((o) => {
+        let outcome = o;
+        if (o?.leftMs) {
+          const blocked = labChat.current?.blocked() ?? "demo mode";
+          outcome = { ...o, text: `${o.text} · ${blocked ? `viewer NOT told: ${blocked}` : "viewer gets a chat reply"}` };
+        }
+        bus.send("chat.result", {
+          forId: msg.id,
+          role: scene ? "scene" : "hud",
+          view: where,
+          visible: sceneVisible,
+          outcome,
+        });
+      });
+    });
+  }, [bus, depsRef, scene, where, sceneVisible, shoutout]);
 
   /* ── bus: status out ── */
   const hello = useCallback(() => {
@@ -565,10 +800,12 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       totals: scene ? undefined : totals,
       clipPlays: clips.clipPlays,
       clip: clips.snapshot,
-      card: scene ? undefined : cardSnapshot(!cardsOn),
+      card: scene ? undefined : cardSnapshot(!cardsOn || hudYields),
+      visible: sceneVisible,
+      visibleKnown: visKnown,
     };
     bus.send("hello", payload);
-  }, [bus, scene, mode, demo, ircStatus, esStatus, followNotice, labNotice, notice, token, clientId, chill, t0, tallies.counts, poll.poll, settings, totals, clips.clipPlays, clips.snapshot, cardSnapshot, cardsOn]);
+  }, [bus, scene, mode, demo, ircStatus, esStatus, followNotice, labNotice, notice, token, clientId, chill, t0, tallies.counts, poll.poll, settings, totals, clips.clipPlays, clips.snapshot, cardSnapshot, cardsOn, hudYields, sceneVisible, visKnown]);
 
   useEffect(() => {
     if (!bus) return;
@@ -616,27 +853,16 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   return (
     <div className={rootClass}>
       <div className={s.stage} style={stageStyle}>
-        {guide && <Zones chill={chill} scene={scene} />}
+        {guide && <Zones chill={chill} scene={scene} banner={params.banner} support={params.support} />}
 
         {/* The HUD belongs to its own source. In scene mode it simply isn't
             mounted — the away scene is layered UNDER the HUD in OBS, so
             drawing it twice would double every lane. */}
         {!scene && (
           <>
-            <Rail t0={t0} />
             <LabCard active={activeLab} settings={settings} />
             <Strip moon={moon} defs={settings.tallyDefs} counts={tallies.counts} hit={tallies.hit} />
             <Goals totals={totals} settings={settings} suppressed={bannerActive || pollOn} />
-            <Poll poll={poll.poll} />
-            <SupportCard
-              card={cards.card}
-              urls={cardUrls}
-              seconds={cards.library.paused ? 0 : cards.library.seconds}
-              x={cards.library.x}
-              y={cards.library.y}
-              show={cards.library.on}
-              showKey={cards.showKey}
-            />
           </>
         )}
 
@@ -645,21 +871,50 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         {scene && (
           <SceneLayer
             status={sceneStatus ?? IDLE_STATUS}
-            mode={mode}
             chill={chill}
             guideOn={guideOn}
-            labActive={activeLab}
             clipsOn={clips.clipsOn}
             clipPlaying={!!clips.playing}
             onCanvas={onCanvas}
           />
         )}
 
-        {scene && <ClipPlayer key={clips.playing?.startedAt ?? "idle"} clip={clips.playing} chill={chill} />}
+        {scene && <ChatPanel lines={chatFeed.lines} badges={chatBadges} hushed={!!clips.playing} away={!chill} />}
 
-        {/* Chill has no HUD layered over it, so the banner comes back here —
-            moved right to clear the camera frame. */}
-        {(!scene || chill) && <Oracle evt={banner} lowered={pollOn} chill={chill} />}
+        {/* Every source has a card. A scene source puts it in its own spot (the
+            dock's x/y frames the HUD around the gameplay camera); the HUD hands
+            it over whenever an away scene is on air under it, or there'd be two. */}
+        <SupportCard
+          card={cards.card}
+          urls={cardUrls}
+          seconds={cards.library.paused ? 0 : cards.library.seconds}
+          x={params.support?.x ?? (scene ? SUPPORT_SPOT[chill ? "chill" : "away"][0] : cards.library.x)}
+          y={params.support?.y ?? (scene ? SUPPORT_SPOT[chill ? "chill" : "away"][1] : cards.library.y)}
+          show={cards.library.on && !hudYields}
+          showKey={cards.showKey}
+        />
+
+        <ClipPlayer
+          key={clips.playing?.startedAt ?? "idle"}
+          clip={clips.playing}
+          where={chill ? "chill" : scene ? "away" : "hud"}
+          onEnd={clips.stop}
+          onDuration={clips.retime}
+        />
+
+        {/* Over the sky. The lounge has no lane for either; the away scene
+            draws its own while the HUD stands back. */}
+        {!chill && !hudYields && (
+          <>
+            <Poll poll={poll.poll} />
+            <LootLayer drops={loot.drops} />
+          </>
+        )}
+
+        {/* Every source shows its banner — the lounge moved right to clear the
+            camera, the away scene in the HUD's own lane — except a HUD that's
+            handed off to an away scene on air under it. */}
+        {!hudYields && <Oracle evt={banner} lowered={pollOn} chill={chill} at={params.banner} />}
 
         {/* After SceneLayer so querySelector("canvas") still hits the sky. */}
         <BalloonLayer field={balloons} />

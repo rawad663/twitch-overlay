@@ -97,21 +97,20 @@ async function main() {
     check("HUD strip at x520 y16", strip && Math.abs(strip.x - 520) < 2 && Math.abs(strip.y - 16) < 2,
       strip ? `x${Math.round(strip.x)} y${Math.round(strip.y)} w${Math.round(strip.width)}` : "missing");
 
-    const rail = await box('[class*="rail"]');
-    check("HUD rail at x26 y132", rail && Math.abs(rail.x - 26) < 2 && Math.abs(rail.y - 132) < 2,
-      rail ? `x${Math.round(rail.x)} y${Math.round(rail.y)}` : "missing");
+    const tip = (await page.locator('[class*="stripTip"]').textContent()) ?? "";
+    check("HUD strip names a command", /!(rain|balloons|fate)/.test(tip), tip);
 
-    const tallies = await page.$$('[class*="stat"]');
-    check("HUD renders 3 default tallies", tallies.length === 3, `${tallies.length} found`);
+    // a tally stays hidden until it has counted something
+    const shown = await page.$$eval('[class*="stat"] [class*="num"]', (els) => els.map((e) => Number(e.textContent)));
+    check("HUD shows only tallies that have counted", shown.length <= 3 && shown.every((n) => n > 0), JSON.stringify(shown));
 
-    const clock = await page.textContent('[class*="clock"]');
-    check("HUD session clock ticking", /^\d{2}:\d{2}:\d{2}$/.test(clock?.trim() ?? ""), clock?.trim());
+    check("HUD has no left rail", (await page.$('[class*="rail"]')) === null);
 
-    const moonW = await page.evaluate(() => {
-      const el = document.querySelector('[class*="fill"]');
-      return el ? el.style.width : null;
+    const phase = await page.evaluate(() => {
+      const shadow = document.querySelector('[class*="moonSvg"] mask circle:last-child');
+      return shadow ? Number(shadow.getAttribute("cx")) : null;
     });
-    check("HUD chat-energy meter filled by demo traffic", moonW && moonW !== "0%" && moonW !== "", moonW);
+    check("HUD moon waxed by demo traffic", phase !== null && phase > 26, String(phase));
 
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", "hud.png") });
     await page.close();
@@ -141,6 +140,21 @@ async function main() {
     const hudGone = await page.$('[class*="strip"]');
     check(`scene ?mode=${mode} does not draw the HUD`, hudGone === null);
 
+    // the lounge's shape: chat and the command cards in the right column (AWAY_CHAT), clear of the HUD's banner
+    const awayChat = await page.locator('[class*="chatPanel"]').boundingBox().catch(() => null);
+    const awayLines = await page.$$eval('[class*="chatLine"]', (els) => els.length);
+    check(`scene ?mode=${mode} has live chat in its column`, awayLines > 0 && !!awayChat && Math.abs(awayChat.x - 1250) < 2 && Math.abs(awayChat.y - 200) < 2 && awayChat.x >= 1240, `${awayLines} lines`);
+    const awayCards = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => ['!rain', '!balloons', '!fate', '!wave'].every(c => cards.some(card => card.textContent.includes(c))) && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 1160 && r.right <= 1901 && r.bottom <= 1030; }));
+    check(`scene ?mode=${mode} shows the command cards under its chat`, awayCards);
+    // it has to work with no HUD over it: demo traffic rolls !fate and alerts into its own banner
+    const awayBanner = await page.waitForSelector('[class*="oracle"]', { state: 'attached', timeout: 12000 }).catch(() => null);
+    const awayBannerBox = awayBanner ? await awayBanner.boundingBox() : null;
+    check(`scene ?mode=${mode} draws its own banner, in the HUD's lane`, !!awayBannerBox && Math.abs(awayBannerBox.x - 680) < 2, awayBannerBox ? `x${Math.round(awayBannerBox.x)} y${Math.round(awayBannerBox.y)}` : 'none');
+    await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
+    await page.waitForTimeout(900);
+    const awaySup = await page.locator('[class*="support"]').first().boundingBox();
+    check(`scene ?mode=${mode} has its own support card, bottom left`, !!awaySup && Math.abs(awaySup.x - 100) < 2 && Math.abs(awaySup.y - 870) < 2, awaySup ? `x${Math.round(awaySup.x)} y${Math.round(awaySup.y)}` : 'none');
+
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", `${mode}.png`) });
     await page.close();
   }
@@ -159,8 +173,8 @@ async function main() {
     const hole = await page.evaluate(() => {
       const cv = document.querySelector("canvas");
       const g = cv.getContext("2d");
-      // centre of the inscribed circle for CONFIG.camera [80,300,700,920]
-      const d = g.getImageData(390, 610, 1, 1).data;
+      // centre of the inscribed circle for CONFIG.camera [190,110,1050,970]
+      const d = g.getImageData(620, 540, 1, 1).data;
       return { r: d[0], g: d[1], b: d[2], a: d[3] };
     });
     check("chill camera hole is cleared", hole.a < 250, `alpha ${hole.a}`);
@@ -170,8 +184,17 @@ async function main() {
 
     const guide = await page.$('[class*="scGuide"]');
     check("chill shows the command guide", guide !== null);
-    const cardsFit = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => cards.some(card => card.textContent.includes('!lab')) && cards.length >= 6 && cards.length <= 7 && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 760 && r.right <= 1861 && r.bottom <= 1030; }));
-    check('Lounge command cards fit safe area including !lab', cardsFit);
+    const cardsFit = await page.locator('[class*="scGuideList"] > div').evaluateAll(cards => ['!rain', '!balloons', '!fate', '!wave'].every(c => cards.some(card => card.textContent.includes(c))) && (cards.length === 4 || (cards.length === 5 && cards.some(card => card.textContent.includes('!clip')))) && cards.every(card => { const r = card.getBoundingClientRect(); return r.x >= 1100 && r.right <= 1861 && r.bottom <= 1030; }));
+    check('Lounge command cards are the ones chat uses (+ !clip with clips in rotation), in their row', cardsFit);
+
+    const chat = await page.$$eval('[class*="chatLine"]', (els) => els.length);
+    const chatBox = await page.locator('[class*="chatPanel"]').boundingBox();
+    check("lounge chat panel fills from chat, in its lane", chat > 0 && !!chatBox && Math.abs(chatBox.x - 1160) < 2 && Math.abs(chatBox.y - 310) < 2 && Math.abs(chatBox.height - 530) < 2, `${chat} lines`);
+
+    await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
+    await page.waitForTimeout(900);
+    const chillSup = await page.locator('[class*="support"]').first().boundingBox();
+    check('lounge support card sits in the corner the camera leaves free', !!chillSup && Math.abs(chillSup.x - 12) < 2 && Math.abs(chillSup.y - 894) < 2, chillSup ? `x${Math.round(chillSup.x)} y${Math.round(chillSup.y)}` : 'none');
 
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", "chill.png") });
     await page.close();
@@ -183,8 +206,29 @@ async function main() {
     await page.goto(url("?mode=chill&guide=1&demo=1"), { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
     const zones = await page.$$('[class*="zone"]');
-    // 4 CHILL_ZONES + clip pip — chill is a scene, so Zones.tsx appends the pip
-    check("?guide=1 draws the chill keep-out boxes", zones.length === 5, `${zones.length} boxes`);
+    // 6 CHILL_ZONES + clip pip — chill is a scene, so Zones.tsx appends the pip
+    check("?guide=1 draws the chill keep-out boxes", zones.length === 7, `${zones.length} boxes`);
+    await page.close();
+  }
+
+  /* ── ?banner= moves the alert banner ── */
+  for (const [name, query, want] of [
+    ["HUD", "?demo=1&guide=1&banner=1180,120,480", { x: 1180, y: 120, w: 480 }],
+    ["chill", "?mode=chill&demo=1&guide=1&banner=900,80", { x: 900, y: 80, w: 680 }],
+  ]) {
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(`banner-${name}: ${e.message}`));
+    await page.goto(url(query), { waitUntil: "networkidle" });
+    const at = (b) => b && Math.abs(b.x - want.x) < 2 && Math.abs(b.y - want.y) < 2 && Math.abs(b.width - want.w) < 2;
+    const say = (b) => (b ? `x${Math.round(b.x)} y${Math.round(b.y)} w${Math.round(b.width)}` : "missing");
+
+    const zone = await page.locator('[class*="zone"]', { hasText: "alert banner" }).boundingBox().catch(() => null);
+    check(`${name} ?banner= moves the guide box`, at(zone), say(zone));
+
+    // demo traffic fires its first burst of alerts at 4s
+    const banner = await page.waitForSelector('[class*="oracle"]', { state: "attached", timeout: 12000 }).catch(() => null);
+    const box = banner ? await banner.boundingBox() : null;
+    check(`${name} ?banner= moves the banner`, at(box), say(box));
     await page.close();
   }
 
@@ -254,6 +298,25 @@ async function main() {
     await off.close();
   }
 
+  /* ── ?support= pins the support card for one source ── */
+  {
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(`support: ${e.message}`));
+    await page.goto(url("?demo=1&guide=1&support=1200,300"), { waitUntil: "networkidle" });
+    const say = (b) => (b ? `x${Math.round(b.x)} y${Math.round(b.y)} ${Math.round(b.width)}x${Math.round(b.height)}` : "missing");
+    const at = (b) => !!b && Math.abs(b.x - 1200) < 2 && Math.abs(b.y - 300) < 2 && Math.round(b.width) === 320 && Math.round(b.height) === 176;
+
+    // .on ends the entry slide, so the box is at rest once it has settled
+    await page.waitForSelector('[class*="support"][class*="on"]', { timeout: 8000 }).catch(() => null);
+    await page.waitForTimeout(900);
+    const card = await page.locator('[class*="support"]').first().boundingBox();
+    check("?support= moves the support card", at(card), say(card));
+
+    const zone = await page.locator('[class*="zone"]', { hasText: "support card" }).boundingBox().catch(() => null);
+    check("?support= moves the guide box", at(zone), say(zone));
+    await page.close();
+  }
+
   /* ── the bus: admin panel ↔ a real overlay source ── */
   {
     const hud = await ctx.newPage();
@@ -286,7 +349,7 @@ async function main() {
     check('lab card shows headline and summary', /1-div build/.test(await card.textContent()) && (await card.evaluate(el => getComputedStyle(el).opacity)) !== '0');
     const box = await card.boundingBox();
     check('lab card stays between boss bar and minimap', !!box && box.x >= 1250 && box.x + box.width <= 1630 && box.y + box.height <= 190, box ? `x${Math.round(box.x)} w${Math.round(box.width)} h${Math.round(box.height)}` : 'no box');
-    check('strip hint is !fate again', (await hud.locator('[class*="quietHint"]').textContent()).includes('!fate'));
+    check('strip still names a command', /!(rain|balloons|fate)/.test(await hud.locator('[class*="stripTip"]').textContent()));
     await admin.fill('#labSummary', '');
     await admin.getByRole('button', { name: 'Save lab', exact: true }).click();
     await admin.waitForTimeout(1000);
@@ -375,6 +438,129 @@ async function main() {
     if (SHOTS) await admin.screenshot({ path: join(ROOT, ".verify", "admin.png"), fullPage: true });
     await hud.close();
     await admin.close();
+  }
+
+  /* ── one !clip, two sources on air: the HUD layered over starting-soon ──
+     Its own context, so storage starts empty: a moon left full by the demo
+     pages would hold every !clip behind its banner. */
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+    ctx.on("weberror", (e) => errors.push(String(e.error())));
+    // seeded after the dock hydrates: its Clips section reads storage in a useState initializer
+    const admin = await ctx.newPage();
+    admin.on("pageerror", (e) => errors.push(`clip-admin: ${e.message}`));
+    await admin.goto(url("admin/"), { waitUntil: "networkidle" });
+    await admin.evaluate(() => {
+      const clip = (slug) => ({ slug, title: slug, creator: "", duration: 20, thumb: "", enabled: true, addedAt: 1 });
+      localStorage.setItem("rawad-clips", JSON.stringify({ v: 1, clips: [clip("VerifyClipA"), clip("VerifyClipB")] }));
+      localStorage.removeItem("rawad-clip-limits");
+      localStorage.removeItem("rawad-claims");
+      localStorage.setItem("rawad-settings", JSON.stringify({ ...JSON.parse(localStorage.getItem("rawad-settings") || "{}"), clipsEnabled: true }));
+    });
+
+    const quiet = async (q, tag) => {
+      const p = await ctx.newPage();
+      p.on("pageerror", (e) => errors.push(`${tag}: ${e.message}`));
+      await p.routeWebSocket(/irc-ws\.chat\.twitch\.tv/, () => {});
+      await p.goto(url(q), { waitUntil: "networkidle" });
+      // the seeded slugs aren't real, so a card closes as soon as its video fails: count mounts instead
+      await p.evaluate(() => {
+        window.__clips = 0;
+        new MutationObserver((ms) => {
+          for (const m of ms) for (const n of m.addedNodes)
+            if (n instanceof Element && (n.matches('[class*="clipChip"]') || n.querySelector('[class*="clipChip"]'))) window.__clips++;
+        }).observe(document.body, { childList: true, subtree: true });
+      });
+      return p;
+    };
+    const hud = await quiet("?live=1", "clip-hud");
+    const soon = await quiet("?mode=soon&min=10&live=1", "clip-soon");
+    await admin.waitForTimeout(2500);
+
+    const runTest = async (line, { mod = false, user = "test_viewer" } = {}) => {
+      await admin.fill("#testLine", line);
+      await admin.fill('[aria-label="Viewer name"]', user);
+      const box = admin.getByLabel("As mod");
+      if ((await box.isChecked()) !== mod) await box.click();
+      await admin.getByRole("button", { name: "Run", exact: true }).click();
+      await admin.waitForTimeout(1900);
+      return (await admin.locator('[class*="verdict"]', { hasText: line }).first().textContent()) ?? "";
+    };
+    const chips = async (p) => p.evaluate(() => {
+      const n = window.__clips;
+      window.__clips = 0;
+      return n;
+    });
+
+    // Over gameplay a viewer's !clip is refused — and the HUD's refusal is final:
+    // the away source, which can't prove it's hidden, must not play it instead.
+    const r0 = await runTest("!clip");
+    const [h0, s0] = [await chips(hud), await chips(soon)];
+    check("viewer !clip over gameplay is subs / mods only", /HUD✕ over gameplay, !clip is for subs, mods/.test(r0), r0.slice(0, 140));
+    check("a refused HUD !clip plays nowhere", h0 + s0 === 0, `HUD ${h0} · away ${s0}`);
+
+    const so1 = await runTest("!so friend");
+    check("!so is Rawad only", /Rawad only/.test(so1), so1.slice(0, 100));
+    const so2 = await runTest("!so friend", { user: "rawad663" });
+    check("!so as Rawad reaches the lookup", /HUD✕ needs the Twitch sign-in/.test(so2), so2.slice(0, 140));
+
+    // Neither source has been told anything by OBS: the claim alone keeps it to one.
+    const r1 = await runTest("!clip", { mod: true });
+    check("tester lists both sources for !clip", /HUD/.test(r1) && /Away scene/.test(r1), r1.slice(0, 120));
+    const [h1, s1] = [await chips(hud), await chips(soon)];
+    check("unconfirmed scene: one !clip plays exactly once", h1 + s1 === 1, `HUD ${h1} · away ${s1}`);
+    check("unconfirmed scene: the HUD wins the claim", h1 === 1);
+
+    const r2 = await runTest("!clip", { mod: true });
+    // mods skip every clip timer — only a clip still on screen may hold them
+    check("a mod's second !clip skips the channel cooldown", !/cooldown/.test(r2) && /HUD(✓ playing|✕ a clip is already playing)/.test(r2), r2.slice(0, 140));
+
+    // OBS confirms the away source on air (what a scene switch does) — the HUD yields.
+    await hud.evaluate(() => localStorage.removeItem("rawad-clip-limits"));
+    await soon.evaluate(() => window.dispatchEvent(new CustomEvent("obsSourceVisibleChanged", { detail: { visible: true } })));
+    await admin.waitForTimeout(2500);
+    await chips(hud);
+    await chips(soon);
+    const r3 = await runTest("!clip", { mod: true });
+    const [h3, s3] = [await chips(hud), await chips(soon)];
+    check("HUD stands down once the away scene is confirmed on air", /HUD✕ another source has the clips/.test(r3), r3.slice(0, 120));
+    check("confirmed scene: one !clip plays exactly once, on the away scene", s3 === 1 && h3 === 0, `HUD ${h3} · away ${s3}`);
+    // the support card follows the same hand-off, or there would be two on screen
+    const rain = await runTest("!rain");
+    check("!rain over an on-air away scene falls there, not on the HUD too", /HUD✓ shows on the away scene/.test(rain) && /Away scene✓ \d+ divine orbs/.test(rain), rain.slice(0, 160));
+    check("HUD hands its banner to the away scene on air", (await hud.$('[class*="oracle"]')) === null);
+    check("HUD hands its support card to the away scene on air", (await hud.locator('[class*="support"]').first().evaluate(el => getComputedStyle(el).opacity)) === "0");
+
+    const r4 = await runTest("!wave");
+    check("tester says !wave is lounge-only", /lounge/.test(r4), r4.slice(0, 120));
+    await runTest("!fate");
+    const r5 = await runTest("!fate");
+    check("tester shows a !fate cooldown with time left", /cooling down for test_viewer — \d/.test(r5), r5.slice(0, 140));
+    check("tester says why the viewer isn't told in chat", /viewer NOT told/.test(r5), r5.slice(0, 200));
+    const r6 = await runTest("!maps");
+    check("tester says tallies are mods-only", /mods \/ broadcaster only/.test(r6), r6.slice(0, 120));
+
+    // the command list: each row's Test runs as whoever may use it
+    const rowRun = async (usage) => {
+      await admin.getByRole("button", { name: `Test ${usage}`, exact: true }).click();
+      await admin.waitForTimeout(1900);
+      return (await admin.locator('[class*="cmdRow"]', { hasText: usage }).first().textContent()) ?? "";
+    };
+    const rows = await admin.locator('[class*="cmdRow"]').count();
+    check("dock lists the commands, tallies included", rows >= 18 && (await admin.locator('[class*="cmdName"]', { hasText: "!mirrors" }).count()) === 1, `${rows} rows`);
+    const heads = await admin.locator('[class*="cmdGroupHead"]').allTextContents();
+    check("commands are grouped by who can run them", heads.join("|") === "Anyone|Mods and you|You only", heads.join("|"));
+    const rm = await rowRun("!mirrors");
+    check("row Test runs a mod command as a mod", /Ran !mirrors/.test(rm) && /✓ mirrors \+1/.test(rm), rm.slice(0, 160));
+    await admin.getByRole("button", { name: "Viewer", exact: true }).click();
+    const rv = await rowRun("!mirrors");
+    check("“Viewer” checks the command is refused", /mods \/ broadcaster only/.test(rv), rv.slice(0, 160));
+    await admin.getByRole("button", { name: "Who can", exact: true }).click();
+    await admin.getByRole("button", { name: "Test !so <channel>", exact: true }).click();
+    check("!so row hands you the line to finish", (await admin.inputValue("#testLine")) === "!so " && (await admin.inputValue('[aria-label="Viewer name"]')) === "rawad663");
+    if (SHOTS) await admin.locator("section", { hasText: "Every command, who can use it" }).screenshot({ path: join(ROOT, ".verify", "commands.png") });
+
+    await ctx.close();
   }
 
   check("no uncaught page errors", errors.length === 0, errors.slice(0, 3).join(" | "));

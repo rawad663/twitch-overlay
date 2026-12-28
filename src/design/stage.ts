@@ -34,7 +34,6 @@ export const POE_ZONES: readonly Zone[] = [
 export const HUD_LANES = {
   strip: [520, 16, 520, 76] as Rect,
   goals: [520, 100, 520, 50] as Rect,
-  rail: [26, 132, 56, 680] as Rect,
   notice: [26, 96, 174, 16] as Rect,
   banner: [680, 410, 560, 202] as Rect,
   /** Top right, between PoE2's boss life bar (ends ~x1150) and the corner
@@ -45,33 +44,162 @@ export const HUD_LANES = {
    *  (x≈937–1529, y≈743–1080) with its bottom on the flask bar. The dock can
    *  move it (x/y saved in the card library); only the size is fixed. */
   support: [601, 704, 320, 176] as Rect,
+  /** Where `!loot` labels land: open ground left of the banner, under the
+   *  rail's notice and above the life globe. Over gameplay on purpose — a drop
+   *  label is meant to look like it fell there — but clear of every lane above
+   *  and of PoE's own UI. */
+  loot: [130, 190, 520, 480] as Rect,
+} as const;
+
+/**
+ * `?support=x,y` — where THIS source puts the support card, as the stage
+ * position of its top-left corner. The dock's x/y is one spot shared by every
+ * HUD source; each OBS source has its own URL, so this is what lets each scene
+ * place the card around its own camera.
+ *
+ * Anything malformed returns null rather than a best guess: a typo in an OBS
+ * URL should leave the card where the dock put it, not pin it to 0,0.
+ */
+export function supportOverride(raw: string | null): { x: number; y: number } | null {
+  if (!raw) return null;
+  const parts = raw.split(",").map((p) => p.trim());
+  if (parts.length !== 2 || parts.some((p) => p === "")) return null;
+  const [x, y] = parts.map(Number);
+  if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const [, , w, h] = HUD_LANES.support;
+  // same bounds the dock's x/y gets, so the card can't be parked off the stage
+  return {
+    x: Math.max(0, Math.min(STAGE_W - w, Math.round(x))),
+    y: Math.max(0, Math.min(STAGE_H - h, Math.round(y))),
+  };
+}
+
+/**
+ * Where the support card sits on a scene source unless `?support=` says
+ * otherwise. The dock's x/y frames the HUD around the gameplay camera, so it
+ * only applies there. Lounge: the bottom-left corner the camera circle leaves
+ * free. Away: bottom-left, under the goals.
+ */
+export const SUPPORT_SPOT = {
+  chill: [12, 894, 320, 176] as Rect,
+  away: [100, 870, 320, 176] as Rect,
 } as const;
 
 /**
  * Chill has no HUD layered over it, so it gets its own keep-out set. The
  * camera rect is the bounding SQUARE — the frame actually drawn is the circle
- * inscribed in it (see `cameraCircle`).
+ * inscribed in it (see `cameraCircle`), and it must match `CONFIG.camera`.
+ *
+ * The camera is the room: an 860px circle on the left half, with everything
+ * else stacked in one column to its right — name, live chat, commands — so
+ * nothing competes with the face for the middle of the frame. Alerts unfurl
+ * over the name for their few seconds, so chat never loses its lines to one. The moon is
+ * small and tucked into the top-left corner the circle leaves free.
  */
+const CHILL_BANNER: Rect = [1140, 96, 680, 160];
+
+/** Centre line of the column right of the camera; the nameplate and chat hang off it. */
+export const CHILL_COLUMN_X = 1480;
+
+/** The lounge chat panel, from under the nameplate down to just above the command cards. */
+export const CHILL_CHAT: Rect = [1160, 310, 640, 530];
+
+/** [x, y, w, h] — `CONFIG.camera` is the same square as [x1, y1, x2, y2]; stage.test checks they agree. */
+export const CHILL_CAMERA: Rect = [190, 110, 860, 860];
+
 export const CHILL_ZONES: readonly Zone[] = [
-  { label: "title stack", rect: [80, 60, 620, 216] },
-  { label: "camera (circle inscribed)", rect: [80, 300, 620, 620] },
-  { label: "alert banner", rect: [860, 690, 700, 160] },
-  { label: "guide · prompt", rect: [760, 856, 1100, 174] },
+  { label: "title stack", rect: [1140, 70, 680, 216] },
+  { label: "camera (circle inscribed)", rect: CHILL_CAMERA },
+  { label: "live chat", rect: CHILL_CHAT },
+  { label: "alert banner", rect: CHILL_BANNER },
+  { label: "guide · prompt", rect: [1100, 866, 760, 164] },
+  { label: "support card (default)", rect: SUPPORT_SPOT.chill },
 ];
 
 /**
- * Picture-in-picture card, centred on the moon. 640×360 so a 16:9 clip sits
- * inside the moon's glow without covering the title stack, camera, or HUD.
+ * The away scene (brb / soon / afk) has the lounge's shape without a camera:
+ * the moon small in the top-left corner, the title and timer down the left
+ * with the session goals under them, and on the right the same column as the
+ * lounge — live chat, then the command cards. The HUD is layered on top, so
+ * the column starts right of its alert banner (which ends at x1240) and below
+ * the lab lane.
+ */
+export const AWAY_CHAT: Rect = [1250, 200, 620, 640];
+
+/**
+ * Where `!loot` lands on the away scene: the open middle between the title
+ * and the chat column. The alert banner's lane runs through it, so the spot
+ * picker treats the banner as ground already taken and drops above or below.
+ */
+export const AWAY_LOOT: Rect = [700, 160, 520, 700];
+
+/** The command cards / rotating line under the away chat. */
+const AWAY_GUIDE: Rect = [1160, 866, 740, 164];
+
+export const AWAY_ZONES: readonly Zone[] = [
+  { label: "title · timer", rect: [100, 330, 560, 330] },
+  { label: "away goals", rect: [100, 700, 520, 140] },
+  { label: "live chat", rect: AWAY_CHAT },
+  { label: "guide · prompt", rect: AWAY_GUIDE },
+  { label: "support card (default)", rect: SUPPORT_SPOT.away },
+];
+
+/** Room reserved under a moved banner's rod: three lines of copy plus the cloth's point. */
+const BANNER_H = 160;
+const BANNER_W_MIN = 320;
+
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, Math.round(v)));
+
+/**
+ * `?banner=x,y[,w]` — where this source's alert banner unfurls, as the stage
+ * position of its top-left corner. Each OBS source carries its own URL, so the
+ * banner can sit somewhere different in every scene.
+ *
+ * Anything malformed returns null rather than a best guess: a typo in an OBS
+ * URL should leave the banner in its normal lane, not pin it to 0,0.
+ */
+export function bannerOverride(raw: string | null, chill: boolean): Rect | null {
+  if (!raw) return null;
+  const parts = raw.split(",").map((p) => p.trim());
+  if (parts.length < 2 || parts.length > 3 || parts.some((p) => p === "")) return null;
+  const [x, y, width] = parts.map(Number);
+  if (x === undefined || y === undefined || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (width !== undefined && !Number.isFinite(width)) return null;
+
+  const w = clamp(width ?? (chill ? CHILL_BANNER : HUD_LANES.banner)[2], BANNER_W_MIN, STAGE_W);
+  // clamped so a banner can't be parked off the edge of the stage, where it
+  // would play its sound and show nothing
+  return [clamp(x, 0, STAGE_W - w), clamp(y, 0, STAGE_H - BANNER_H), w, BANNER_H];
+}
+
+/** The chill keep-out set, with the banner's box following a `?banner=` override. */
+export function chillZones(banner: Rect | null = null): readonly Zone[] {
+  if (!banner) return CHILL_ZONES;
+  return CHILL_ZONES.map((z) => (z.rect === CHILL_BANNER ? { ...z, rect: banner } : z));
+}
+
+/**
+ * Picture-in-picture card. On the away scene and in chill it sits mid-way
+ * down the chat panel, which hides while a clip plays.
+ *
+ * On the HUD it hangs under the lab card, from the card's left edge to 24px
+ * off the stage's right edge, at 16:9. The top leaves room for the title chip,
+ * which sits ABOVE the frame. It covers the minimap and inventory while a clip
+ * plays; Rawad chose the spot knowing that (2026-11-25).
  */
 export const CLIP_PIP = {
-  away: [1040, 220, 640, 360] as Rect,
-  chill: [1100, 180, 640, 360] as Rect,
+  hud: [1252, 252, 644, 362] as Rect,
+  away: [1250, 345, 620, 349] as Rect,
+  chill: [1160, 395, 640, 360] as Rect,
 } as const;
 
-/** The moon, which differs between the away scene and chill. */
+/** The moon: small on purpose, in the top-left corner, on both scenes. In
+ *  chill the camera is the bright thing; on the away scene the title is, and
+ *  the column belongs to chat either way. */
 export const MOON = {
-  away: { x: 1360, y: 400, r: 200 },
-  chill: { x: 1420, y: 360, r: 190 },
+  // in a little from the corner: brb / soon add a countdown ring outside the energy ring
+  away: { x: 150, y: 162, r: 64 },
+  chill: { x: 120, y: 150, r: 64 },
 } as const;
 
 /**
@@ -88,11 +216,35 @@ export function cameraCircle(camera: readonly [number, number, number, number]) 
   return { cx: x1 + w / 2, cy: y1 + h / 2, r };
 }
 
-/** Blocked rects a star may not be placed inside, per mode. */
-export function keepOut(chill: boolean): readonly Rect[] {
-  return chill
-    ? [...CHILL_ZONES.map((z) => z.rect), CLIP_PIP.chill]
-    : [HUD_LANES.strip, HUD_LANES.goals, HUD_LANES.rail, HUD_LANES.notice, HUD_LANES.banner, HUD_LANES.lab, HUD_LANES.support, CLIP_PIP.away];
+/**
+ * Blocked rects a star may not be placed inside, per mode. A moved banner
+ * replaces chill's own lane, but on an away source it is added to the HUD's:
+ * the poll shares that lane and stays where it was. The HUD's support card
+ * isn't one: the HUD hands the card to the away scene while that is on air.
+ *
+ * Chill leaves the camera out: the frame is a circle, and blocking its whole
+ * bounding square would empty the corners where the sky wraps round it. The
+ * scene tests the circle itself.
+ */
+export function keepOut(chill: boolean, banner: Rect | null = null): readonly Rect[] {
+  if (chill) {
+    return [
+      ...chillZones(banner)
+        .filter((z) => z.rect !== CHILL_CAMERA)
+        .map((z) => z.rect),
+      CLIP_PIP.chill,
+    ];
+  }
+  const lanes = [
+    HUD_LANES.strip,
+    HUD_LANES.goals,
+    HUD_LANES.notice,
+    HUD_LANES.banner,
+    HUD_LANES.lab,
+    ...AWAY_ZONES.map((z) => z.rect),
+    CLIP_PIP.away,
+  ];
+  return banner ? [...lanes, banner] : lanes;
 }
 
 /** Scale factor + horizontal centring for the fixed stage in a given viewport. */

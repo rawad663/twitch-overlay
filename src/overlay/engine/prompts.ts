@@ -1,62 +1,53 @@
 /**
  * Rotating prompts. These are author-controlled HTML — the <b> tags are ours,
  * and no chat text ever reaches them.
+ *
+ * Every line that names a command names one of the few chat actually uses
+ * (!rain, !balloons, !fate, !clip, plus !wave on the scenes). The rest still
+ * work; they just don't get screen time.
  */
 
-export const AWAY_PROMPTS = [
-  "Type <b>!fate</b> — the moon still answers",
-  "Send an <b>emoji</b> — it floats up like a balloon",
-  "Type <b>!clip</b> — the moon still has highlights",
-  "Every chatter becomes a <b>star</b> up there",
-  "Keep talking and the <b>moon rises</b>",
-  "Follow to put your name in the <b>sky</b>",
-  "<b>!fate</b> works even while I'm gone",
-  "The constellation is built from <b>whoever's talking</b>",
+/** How long each rotating line stays up. */
+export const PROMPT_MS = 9000;
+
+/**
+ * On the lounge and away scenes the command cards are the main event: these
+ * lines get one pass between showings, then the cards come back
+ * (scene.showGuide). Each says something the cards can't — a count, a theme,
+ * what subs get.
+ */
+export const SCENE_PROMPTS = [
+  "Type <b>!rain 30</b> — choose how many orbs fall",
+  "Type <b>!balloons cozy 40</b> — pick a theme and a count",
+  "Subs: <b>!clip</b> shows everyone the best stream moments",
 ];
 
-export const SOON_PROMPTS = [
-  "Type <b>!fate</b> — the moon answers before we even start",
-  "Send an <b>emoji</b> — it floats up like a balloon",
-  "Type <b>!clip</b> — warm up with a highlight",
-  "Every chatter becomes a <b>star</b> up there",
-  "Follow now and your name is already in the <b>sky</b>",
-  "Talk — the moon is listening <b>right now</b>",
-  "Light it up before we <b>drop</b>",
-  "The constellation is built from <b>whoever's talking</b>",
+/** With clips off in the dock or an empty library, !clip would only ever say no — so it isn't advertised. */
+export function scenePrompts(clipsOn: boolean) {
+  return clipsOn ? SCENE_PROMPTS : SCENE_PROMPTS.filter((p) => !p.includes("!clip"));
+}
+
+export const SCENE_COMMANDS = [
+  { c: "!rain", d: "Divine orbs fall · add a number" },
+  { c: "!balloons", d: "Float a bunch up · add a theme" },
+  { c: "!fate", d: "Ask the moon a question" },
+  { c: "!clip", d: "Play a stream highlight" },
+  { c: "!wave", d: "Send a comet across the sky" },
 ];
 
 /**
- * Chill alternates flavour with literal command reveals — a viewer who only
- * ever glances at the screen once should still catch a command.
+ * The HUD strip's line during gameplay. Only commands that do something over
+ * the game — !wave is scenes-only, so it never shows here.
  */
-export const CHILL_PROMPTS = [
-  "Type <b>!wave</b> — send a comet across the sky",
-  "Send an <b>emoji</b> — it floats up like a balloon",
-  "Every chatter becomes a <b>star</b> up there",
-  "Type <b>!heart</b> — find your own star and bloom it",
-  "Type <b>!clip</b> — pull a highlight over the moon",
-  "The sky shifts with <b>how chat feels</b>",
-  "Type <b>!moon</b> — help raise it",
-  "Keep talking and the <b>moon rises</b>",
-  "Type <b>!fate</b> — the moon still answers",
-  "Type <b>!fatepoe</b> — Wraeclast still talks",
-  "The constellation is built from <b>whoever's talking</b>",
+export const HUD_TIPS = [
+  "Type <b>!rain 30</b> — divine orbs from the sky",
+  "Type <b>!balloons</b> — float a bunch up",
+  "Type <b>!fate</b> — ask the moon",
 ];
 
-export const CHILL_COMMANDS = [
-  { c: "!wave", d: "Send a comet across the sky" },
-  { c: "!heart", d: "Bloom your own star" },
-  { c: "!moon", d: "Help raise the moon" },
-  { c: "!clip", d: "Play a highlight over the moon" },
-  { c: "!fate", d: "Ask the moon a question" },
-  { c: "!fatepoe", d: "Ask the moon about Wraeclast" },
-];
+/** Shown in place of the rotation once chat has gone quiet for a while. */
+export const QUIET_TIP = "The moon awaits — type <b>!fate</b>";
 
-export function promptsFor(mode: string, chill: boolean, clipsOn = true, labActive = false) {
-  const all = chill ? CHILL_PROMPTS : mode === "soon" ? SOON_PROMPTS : AWAY_PROMPTS;
-  return [`Type <b>!lab</b> — ${labActive ? "today’s experiment" : "lab schedule"} in chat`, ...(clipsOn ? all : all.filter((p) => !p.includes("!clip")))];
-}
-
-export function commandsFor(clipsOn: boolean, labActive = false) {
-  return [{ c: "!lab", d: labActive ? "Today’s experiment in chat" : "Lab schedule in chat" }, ...(clipsOn ? CHILL_COMMANDS : CHILL_COMMANDS.filter((c) => c.c !== "!clip"))];
+export function sceneCommands(clipsOn: boolean) {
+  return clipsOn ? SCENE_COMMANDS : SCENE_COMMANDS.filter((c) => c.c !== "!clip");
 }

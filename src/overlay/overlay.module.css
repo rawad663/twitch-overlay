@@ -43,91 +43,6 @@
   font-weight: 600;
 }
 
-/* ───────────────────────── LEFT RAIL ───────────────────────── */
-.rail {
-  position: absolute;
-  left: 26px;
-  top: 132px;
-  width: 56px;
-  height: 680px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  opacity: 0;
-  animation: railIn 1.1s 0.2s var(--ease) forwards;
-}
-@keyframes railIn {
-  to {
-    opacity: 1;
-  }
-}
-.hair {
-  width: 1px;
-  flex: 1;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    rgba(169, 123, 255, 0.55) 18%,
-    rgba(169, 123, 255, 0.55) 82%,
-    transparent
-  );
-}
-/* deliberately positioned against #rail, not the hair it sits inside — the
-   ticks run the full height of the rail, past both hair segments */
-.ticks {
-  position: absolute;
-  left: 27px;
-  top: 0;
-  height: 100%;
-  width: 14px;
-}
-.ticks i {
-  position: absolute;
-  left: 0;
-  width: 9px;
-  height: 1px;
-  background: var(--rune);
-  opacity: 0.7;
-}
-.glyph {
-  width: 24px;
-  height: 24px;
-  fill: var(--violet);
-  filter: drop-shadow(var(--glow));
-}
-.railName {
-  writing-mode: vertical-rl;
-  font-size: 15px;
-  color: var(--cream);
-  letter-spacing: 0.46em;
-  text-transform: uppercase;
-  font-weight: 600;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
-}
-.clock {
-  writing-mode: vertical-rl;
-  font-size: 19px;
-  color: var(--rune);
-  letter-spacing: 0.22em;
-  opacity: 0.85;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
-}
-.crosshair {
-  width: 34px;
-  height: 34px;
-}
-.crosshair circle,
-.crosshair line {
-  stroke: var(--rune);
-  fill: none;
-  stroke-width: 1;
-}
-.crosshair .core {
-  fill: var(--violet);
-  stroke: none;
-}
-
 /* ───────────── TOP STRIP (the safe lane between PoE's buffs and map info) ───────────── */
 .strip {
   position: absolute;
@@ -137,7 +52,7 @@
   height: 56px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 14px;
   opacity: 0;
   transform: translateY(-12px);
   animation: stripIn 0.9s 0.45s var(--ease) forwards;
@@ -151,9 +66,9 @@
 
 .moonWrap {
   position: relative;
-  width: 52px;
-  height: 52px;
-  flex: 0 0 52px;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
 }
 .moonRing {
   position: absolute;
@@ -189,65 +104,39 @@
   filter: drop-shadow(0 0 14px rgba(232, 163, 61, 0.85));
 }
 
-.meters {
+.stripTip {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
   min-width: 0;
-}
-.chatLabel {
-  font-size: 11.5px;
-  color: var(--dim);
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  font-weight: 600;
-  white-space: nowrap;
-  text-shadow: 0 1px 6px #000;
-}
-.chatLabel b {
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
   color: var(--cream);
-  font-weight: 700;
-}
-.track {
-  height: 3px;
-  background: rgba(243, 238, 228, 0.14);
-  border-radius: 2px;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 1px 6px #000,
+    0 0 2px #000;
+  transition: transform 0.5s var(--ease);
 }
-.fill {
-  height: 100%;
-  width: 0;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--deep), var(--violet) 70%, var(--rune));
-  box-shadow: 0 0 10px rgba(122, 47, 242, 0.8);
-  transition: width 0.7s var(--ease);
+.stripTip b {
+  color: var(--rune);
+  font-weight: 700;
 }
 
-.quietHint {
-  position: absolute;
-  left: 0;
-  top: 60px;
-  width: 100%;
-  font-size: 11.5px;
-  letter-spacing: 0.12em;
-  white-space: nowrap;
-  color: var(--rune);
-  text-shadow: 0 1px 6px #000;
-  opacity: 0;
-  transform: translateY(-4px);
-  transition:
-    opacity 0.6s var(--ease),
-    transform 0.6s var(--ease);
-  pointer-events: none;
+/* The strip fades back while chat is busy and comes up when it has something
+   to say. Children, not .strip itself: stripIn's forwards fill pins the
+   strip's own opacity at 1. */
+.strip > * {
+  opacity: 0.55;
+  transition: opacity 0.6s var(--ease);
 }
-.quietHint.show {
+.strip.loud > * {
   opacity: 1;
-  transform: none;
 }
-.quietHint b {
-  color: var(--cream);
-  font-weight: 700;
+.strip > .stripTip.out {
+  opacity: 0;
+  transform: translateY(-6px);
 }
 
 .tally {
@@ -577,6 +466,13 @@
 .tCheer .oWho {
   color: var(--accent-gain);
 }
+/* In chill the banner unfurls over the nameplate, and the bright wordmark
+   would ghost through a 94% cloth. A solid colour under the gradient keeps
+   every tier's look. After the tier rules on purpose: their shorthand resets
+   background-color, and this has to win that tie. */
+.chillOracle .cloth {
+  background-color: #0d0820;
+}
 
 /* ── token / connection notice (corner, deliberately tiny) ── */
 .notice {
@@ -690,16 +586,220 @@
   pointer-events: none;
   z-index: 8; /* above sky/HUD, below OAuth helper z-index 9999 */
 }
+
+/* ── !loot tooltips ──
+   Path of Exile's own rarity colours, local to these tooltips: the joke only
+   lands if it reads as a real drop. The unique brown is the game's, not
+   --ember — a viewer's joke drop is not a gain.
+   Every height here comes from the --tip-* properties LootLayer sets from
+   TIP in loot.ts, which is what the spot picker sums. Nothing may add height
+   outside them — the frame is an inset shadow, not a border, for that reason. */
+.loot {
+  --loot-text: #c8c8c8;
+  --loot-edge: rgba(200, 200, 200, 0.55);
+  --loot-head: rgba(200, 200, 200, 0.12);
+  position: absolute;
+  width: var(--tip-w);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  pointer-events: none;
+  z-index: 7; /* under the balloons, over the HUD lanes it never touches */
+  animation: lootLife var(--loot-ms, 8000ms) linear forwards;
+}
+.loot_currency {
+  --loot-text: #aa9e82;
+  --loot-edge: rgba(170, 158, 130, 0.7);
+  --loot-head: rgba(170, 158, 130, 0.16);
+}
+.loot_magic {
+  --loot-text: #8888ff;
+  --loot-edge: rgba(136, 136, 255, 0.7);
+  --loot-head: rgba(136, 136, 255, 0.18);
+}
+.loot_rare {
+  --loot-text: #ffff77;
+  --loot-edge: rgba(255, 255, 119, 0.7);
+  --loot-head: rgba(255, 255, 119, 0.14);
+}
+.loot_unique {
+  --loot-text: #af6025;
+  --loot-edge: #af6025;
+  --loot-head: rgba(175, 96, 37, 0.24);
+}
+.loot_mirror {
+  --loot-text: var(--cream);
+  --loot-edge: var(--cream);
+  --loot-head: rgba(243, 238, 228, 0.16);
+}
+.lootPlate {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.88);
+  box-shadow: inset 0 0 0 1px var(--loot-edge);
+  text-align: center;
+  animation: lootDrop 0.55s var(--ease) both;
+}
+.loot_mirror .lootPlate {
+  box-shadow: inset 0 0 0 1px var(--loot-edge), 0 0 22px rgba(243, 238, 228, 0.55), var(--glow);
+}
+.lootHead {
+  padding: calc(var(--tip-head-pad) / 2) 12px;
+  background: linear-gradient(to bottom, var(--loot-head), transparent 90%);
+  box-shadow: inset 0 0 0 1px var(--loot-edge);
+  color: var(--loot-text);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: var(--tip-head-line);
+  font-variant: small-caps;
+  letter-spacing: 0.02em;
+}
+.lootName {
+  height: var(--tip-head-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Folding animates the row, so the body shrinks to nothing without a measured
+   height; where grid rows don't animate it simply snaps shut. */
+.lootBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.4s var(--ease);
+}
+.lootShut .lootBody {
+  grid-template-rows: 0fr;
+}
+.lootBodyInner {
+  min-height: 0;
+  overflow: hidden;
+}
+.lootBodyPad {
+  padding: var(--tip-body-pad) 12px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: var(--tip-line);
+}
+.tipSection + .tipSection {
+  margin-top: calc((var(--tip-sep) - 1px) / 2);
+  padding-top: calc((var(--tip-sep) - 1px) / 2);
+  border-top: 1px solid var(--loot-edge);
+  border-image: linear-gradient(90deg, transparent, var(--loot-edge) 20%, var(--loot-edge) 80%, transparent) 1;
+}
+.tipSection > div {
+  height: var(--tip-line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tipCls,
+.tipProp {
+  color: #7f7f7f;
+}
+.tipVal {
+  color: #fff;
+}
+.tipAug,
+.tipMod {
+  color: #8888ff;
+}
+.tipMod {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 8px;
+}
+.tipModText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the alt-held view, squeezed onto the mod's own line */
+.tipTag {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(200, 200, 200, 0.42);
+}
+.tipDesc {
+  color: #b4b4b4;
+}
+.tipFlavour {
+  color: #af6025;
+  font-style: italic;
+}
+.tipCorrupted {
+  color: #d20000;
+  font-weight: 600;
+}
+.lootWho {
+  height: var(--tip-who);
+  line-height: var(--tip-who);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  color: var(--dim);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lootBeam {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 18px;
+  height: 160px;
+  transform: translateX(-50%);
+  background: linear-gradient(to top, rgba(243, 238, 228, 0.75), rgba(169, 123, 255, 0.25) 60%, transparent);
+  filter: blur(3px);
+  animation: lootBeam 1.6s ease-in-out infinite alternate;
+}
+@keyframes lootDrop {
+  0% {
+    transform: translateY(-26px) scale(0.92);
+    opacity: 0;
+  }
+  70% {
+    transform: translateY(3px) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes lootLife {
+  0%,
+  88% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes lootBeam {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .layer {
   position: absolute;
   inset: 0;
 }
 
+/* the away scene's left side: the small moon in the corner above, then this,
+   then the goals — all left of the HUD's centred alert banner (x680) */
 .scStatus {
   position: absolute;
-  left: 150px;
-  top: 250px;
-  width: 850px;
+  left: 100px;
+  top: 340px;
+  width: 560px;
 }
 .scKicker {
   font-size: 15px;
@@ -714,7 +814,7 @@
   white-space: nowrap;
 }
 .scTitle {
-  font-size: 92px;
+  font-size: 84px;
   line-height: 0.94;
   font-weight: 700;
   color: var(--cream);
@@ -722,7 +822,7 @@
   text-shadow: 0 6px 40px rgba(0, 0, 0, 0.8);
 }
 .scTimer {
-  font-size: 128px;
+  font-size: 120px;
   line-height: 1;
   font-weight: 700;
   color: var(--cream);
@@ -754,9 +854,9 @@
 
 .scGoals {
   position: absolute;
-  left: 150px;
-  top: 872px;
-  width: 490px;
+  left: 100px;
+  top: 706px;
+  width: 520px;
 }
 .scGoals .goal {
   margin-bottom: 17px;
@@ -780,13 +880,23 @@
   box-shadow: 0 0 16px rgba(232, 163, 61, 0.8);
 }
 
+/* the line that runs while the command cards step aside, in their spot */
 .scPrompt {
   position: absolute;
-  left: 1150px;
-  top: 892px;
-  width: 650px;
-  text-align: right;
+  top: 936px;
+  text-align: center;
   transition: opacity 0.6s var(--ease);
+  /* it remounts as the cards leave, and a mount runs no transition */
+  animation: promptIn 0.6s var(--ease);
+}
+@keyframes promptIn {
+  from {
+    opacity: 0;
+  }
+}
+.awayPrompt {
+  left: 1160px;
+  width: 740px;
 }
 .scPromptLabel {
   font-size: 11px;
@@ -813,7 +923,7 @@
   opacity: 0;
   transform: translateY(-8px);
 }
-/* held down while a clip is up, so the prompt doesn't fight the card */
+/* held down while the cards (or a clip) are up, so the two never stack */
 .scPrompt.hushed {
   opacity: 0;
 }
@@ -823,41 +933,132 @@
    chill session, so this owns the whole stage and the alert banner comes
    back — the HUD isn't there to show it. */
 
-/* banner moves right, clear of the camera frame. y700 is boxed in: the moon's
-   "chat energy" caption lands at y642 and the command guide starts at y856,
-   so this sits in the gap between them. */
+/* banner sits at the top of the column, over the nameplate while it is up:
+   the name can step aside for a few seconds, the chat below it can't. */
 .chillOracle {
-  left: 860px;
-  top: 700px;
-  width: 700px;
+  left: 1140px;
+  top: 96px;
+  width: 680px;
 }
 /* no poll lane in chill — nothing to duck under */
 .chillOracle.lowered {
-  top: 700px;
+  top: 96px;
 }
 
 .chillPrompt {
-  left: 760px;
-  top: 936px;
-  width: 1100px;
-  transition: opacity 0.6s var(--ease);
-}
-/* held down while the full command list is up, so the two never stack */
-.chillPrompt.hushed {
-  opacity: 0;
+  left: 1100px;
+  width: 760px;
 }
 
+/* live chat, from under the nameplate to just above the command cards (CHILL_CHAT in stage.ts).
+   Newest at the bottom; older lines fade out under the top edge rather than
+   being cut. */
+.chatPanel {
+  position: absolute;
+  left: 1160px;
+  top: 310px;
+  width: 640px;
+  height: 530px;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px 16px;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(20, 6, 48, 0.28), rgba(20, 6, 48, 0.55));
+  border: 1px solid rgba(169, 123, 255, 0.18);
+  border-radius: 6px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  transition: opacity 0.6s var(--ease);
+}
+/* the away scene's column (AWAY_CHAT): right of the HUD's banner, under its lab lane */
+.chatPanel.awayChat {
+  left: 1250px;
+  top: 200px;
+  width: 620px;
+  height: 640px;
+}
+.chatPanel.hushed {
+  opacity: 0;
+}
+.chatHead {
+  font-size: 11px;
+  letter-spacing: 0.36em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: rgba(169, 123, 255, 0.6);
+  margin-bottom: 10px;
+}
+.chatLines {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 7px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 22%);
+  mask-image: linear-gradient(to bottom, transparent, #000 22%);
+}
+.chatLine {
+  flex: 0 0 auto;
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 500;
+  color: rgba(243, 238, 228, 0.92);
+  overflow-wrap: anywhere;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  animation: chatIn 0.35s var(--ease);
+}
+@keyframes chatIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.chatBadge {
+  height: 20px;
+  width: 20px;
+  vertical-align: -3px;
+  margin-right: 4px;
+  border-radius: 3px;
+}
+.chatUser {
+  font-weight: 700;
+}
+.chatColon {
+  color: rgba(243, 238, 228, 0.45);
+}
+.chatAction {
+  font-style: italic;
+}
+.chatEmote {
+  height: 28px;
+  width: auto;
+  vertical-align: -7px;
+  margin: 0 2px;
+}
+
+/* 40px wider than the column each side, still centred on x1480, so five
+   cards keep their size */
 .scGuide {
   position: absolute;
-  left: 760px;
-  top: 856px;
-  width: 1100px;
-  text-align: right;
+  left: 1100px;
+  top: 866px;
+  width: 760px;
+  text-align: center;
   opacity: 0;
   transform: translateY(10px);
   transition:
     opacity 0.6s var(--ease),
     transform 0.6s var(--ease);
+}
+/* away: centred under the away chat column, clear of the stage edge */
+.scGuide.awayGuide {
+  left: 1160px;
+  width: 740px;
 }
 .scGuide.on {
   opacity: 1;
@@ -873,7 +1074,9 @@
 }
 .scGuideList {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* four or five cards, depending on whether !clip is advertised */
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 10px;
 }
 .cmd {
@@ -903,7 +1106,7 @@
   line-height: 1.3;
 }
 
-/* ═══════════════════ CLIP PIP (over the moon) ═══════════════════ */
+/* ═══════════════════ CLIP PIP (moon on scenes · under the lab card on the HUD) ═══════════════════ */
 .clip {
   position: absolute;
   z-index: 4;
@@ -966,11 +1169,11 @@
     0 0 28px 4px rgba(122, 47, 242, 0.45),
     0 18px 50px rgba(0, 0, 0, 0.7);
 }
-.clipFrame iframe {
+.clipFrame video {
   display: block;
   width: 100%;
   height: 100%;
-  border: 0;
+  object-fit: cover;
   background: #0a0612;
 }
 .clipBar {

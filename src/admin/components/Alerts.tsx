@@ -8,10 +8,13 @@ import { Button, Section } from "./ui";
 const TEST_ALERTS: { kind: AlertKind; label: string }[] = [
   { kind: "follow", label: "Follow" },
   { kind: "sub", label: "Sub" },
+  { kind: "sub2", label: "Sub T2" },
+  { kind: "sub3", label: "Sub T3" },
   { kind: "resub", label: "Resub" },
   { kind: "gift", label: "Gift" },
   { kind: "massgift", label: "Mass gift" },
   { kind: "raid", label: "Raid" },
+  { kind: "bigraid", label: "Big raid" },
   { kind: "cheer", label: "Cheer" },
   { kind: "bigcheer", label: "Big cheer" },
   { kind: "balloon", label: "Balloons" },

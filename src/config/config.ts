@@ -40,9 +40,14 @@ export const CONFIG = {
   /**
    * Bounding SQUARE of the chill camera frame, [x1, y1, x2, y2]. The frame
    * drawn is the circle inscribed in it — see `cameraCircle` in design/stage.
+   * Moving it means moving CHILL_CAMERA there too, and the OBS camera source.
    */
-  camera: [80, 300, 700, 920] as [number, number, number, number],
-  chillName: "Rawad",
+  camera: [190, 110, 1050, 970] as [number, number, number, number],
+  chillName: "Rawad663",
+  /** lines the lounge chat panel keeps; about thirteen fit, the rest fade off the top */
+  chatLines: 18,
+  /** logins whose lines stay out of the lounge chat panel (lowercase) */
+  chatHide: ["streamelements", "nightbot", "streamlabs", "moobot", "fossabot", "wizebot", "soundalerts"],
   chillTagline: "Just chatting · chill stream",
   chillTopics: [
     "Path of Exile · maps & mayhem",
@@ -53,12 +58,15 @@ export const CONFIG = {
   ],
   topicSeconds: 12,
 
-  waveCooldown: 45,
+  /** seconds one viewer waits between !heart blooms. !wave has none: comets are capped at six on screen */
+  heartCooldown: 45,
   moonCooldown: 180,
   /** seconds between any two !clip plays */
   clipCooldown: 120,
-  /** seconds one viewer must wait between !clip requests; mods skip this */
+  /** seconds one viewer must wait between !clip requests */
   clipUserCooldown: 900,
+  /** the same for subs, who can also use it over gameplay; mods and Rawad have no clip cooldowns at all */
+  clipSubCooldown: 60,
   /** rolling hour cap across the whole chat */
   clipHourlyCap: 8,
   /** hide-timer ceiling so a bad Helix duration can't strand the card */
@@ -69,11 +77,39 @@ export const CONFIG = {
   moonNudge: 3,
   /** glyphs from one PRIVMSG; extras are dropped */
   balloonPerMessage: 8,
-  /** oldest balloons fall off once the field is this full */
-  balloonMax: 48,
+  /** oldest balloons fall off once the field is this full — never below balloonsMaxCount,
+   *  or a full `!balloons 100` would push out its own first balloons */
+  balloonMax: 100,
   /** particle lifetime in frames (~60fps, so 130–190 ≈ 2–3s) */
   balloonMinLife: 130,
   balloonMaxLife: 190,
+  /** balloons in a bare `!balloons`; `!balloons <n>` asks for n, clamped to balloonsMaxCount.
+   *  No cooldown on purpose — balloonMax is what keeps a spamming chat off the game. */
+  balloonsDefault: 50,
+  balloonsMaxCount: 100,
+  /** frames one !balloons burst spreads its start over (~60fps), so it floats up rather than as a wall */
+  balloonsSpreadFrames: 75,
+  /** divine orbs in a bare `!rain`; `!rain <n>` asks for n, clamped to rainMaxCount */
+  rainDefault: 50,
+  rainMaxCount: 100,
+  /** oldest orbs fall off early once this many are on screen — never below
+   *  rainMaxCount, or a full storm would cut itself short. No cooldown, same
+   *  call as !balloons — this is what keeps a spamming chat off the game. */
+  rainOnScreen: 100,
+  /** frames one storm spreads its orbs' start over (~60fps), so it rains rather than drops a wall */
+  rainSpreadFrames: 75,
+  /** seconds one viewer waits between !loot drops */
+  lootCooldown: 90,
+  /** seconds between any two !loot drops */
+  lootChatCooldown: 4,
+  /** drops on screen at once; a new drop pushes the oldest out early and
+   *  folds the one before it down to its ground label */
+  lootMax: 3,
+  /** how long a drop stays, in seconds — rares and uniques have mods to read,
+   *  and a mirror lingers longest */
+  lootSeconds: 8,
+  lootRareSeconds: 12,
+  lootMirrorSeconds: 14,
   /** how long the full command list leads before collapsing to one line */
   guideSeconds: 15,
 
