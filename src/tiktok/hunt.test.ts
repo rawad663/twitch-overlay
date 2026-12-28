@@ -7,19 +7,35 @@ const run = (h: Hunt, seconds: number, dt = 1 / 30) => {
 };
 /** Mid-range rolls: no crits, no dodges. */
 const steady = () => new Hunt(() => 0.6);
+/** Boba himself, sitting still. */
+const good = () => {
+  const h = steady();
+  h.restore({ evil: false, moon: 0, stars: [], kills: 0, hitsToday: 0, lastKill: "", sinceBoss: 0 });
+  run(h, 5);
+  return h;
+};
 
 describe("the hunt", () => {
-  it("dies after its health in comments, credits the top hunter and comes back", () => {
+  it("turns back into Boba when chat has beaten the evil out, and credits the top hunter", () => {
     const h = steady();
     for (let i = 0; i < TUNING.hp; i++) {
+      expect(h.monster!.evil).toBe(true);
       h.event({ type: "comment", user: i < 4 ? "Sam" : "Alex" });
       run(h, TUNING.sameViewerGap + 0.5);
     }
-    expect(h.lastKill).toBe("Sam killed Gloomhorn");
+    expect(h.lastKill).toBe("Sam saved Boba");
     expect(h.cues.some((c) => c.k === "loot" && c.labels.length === 2)).toBe(true);
-    run(h, 7);
-    expect(h.monster?.dead).toBe(0);
-    expect(h.monster?.hp).toBe(TUNING.hp);
+    expect(h.monster).toMatchObject({ evil: false, dead: 0 });
+    expect(h.moon).toBeLessThan(0.05);
+  });
+
+  it("feeds Boba instead of hurting him, and nothing chat sends can turn him by force", () => {
+    const h = good();
+    h.event({ type: "comment", user: "Sam" });
+    expect(h.arrows[0]!.treat).toBe(true);
+    run(h, 1);
+    expect(h.monster).toMatchObject({ evil: false, act: "eat", hp: TUNING.hp });
+    expect(h.bubble?.text).toContain("Sam");
   });
 
   it("limits one viewer's fire rate", () => {
@@ -33,19 +49,33 @@ describe("the hunt", () => {
     h.event({ type: "comment", user: "Sam" });
     expect(h.arrows[0]!.dodged).toBe(false);
     run(h, 3);
-    h.monster!.act = "walk";
+    h.monster!.act = "rest";
     h.event({ type: "comment", user: "Sam" });
     expect(h.arrows[0]!.dodged).toBe(true);
   });
 
-  it("fills the moon with likes, then doubles damage until it wanes", () => {
-    const h = steady();
+  it("turns evil when likes fill the moon", () => {
+    const h = good();
     h.event({ type: "like", user: "Sam", count: TUNING.likesPerMoon });
-    expect(h.full).toBeGreaterThan(0);
-    h.event({ type: "comment", user: "Sam" });
-    expect(h.arrows[0]!.dmg).toBe(2);
-    run(h, TUNING.fullMoonSeconds + 1);
-    expect(h.moon).toBe(0);
+    run(h, 6);
+    expect(h.monster).toMatchObject({ evil: true, boss: false, hp: TUNING.hp });
+    expect(h.moon).toBe(1);
+  });
+
+  it("turns evil on its own in a LIVE with no likes, after about 25 minutes", () => {
+    const h = good();
+    run(h, TUNING.moonRises - 60, 0.1);
+    expect(h.monster!.evil).toBe(false);
+    run(h, 120, 0.1);
+    expect(h.monster!.evil).toBe(true);
+  });
+
+  it("lets likes hurt the evil twin, and drains the moon with his health", () => {
+    const h = steady();
+    h.event({ type: "like", user: "Sam", count: TUNING.likesPerHit });
+    run(h, 0.1);
+    expect(h.monster!.hp).toBe(TUNING.hp - 1);
+    expect(h.moon).toBeCloseTo(1 - 1 / TUNING.hp);
   });
 
   it("groups arrivals and taunts one by name", () => {
@@ -129,19 +159,20 @@ describe("the hunt", () => {
     h.event({ type: "comment", user: "Sam" });
     run(h, 2);
     h.command({ cmd: "newlive" });
-    expect(h.snapshot()).toEqual({ moon: 0, stars: [], kills: 0, hitsToday: 0, lastKill: "", sinceBoss: 0 });
+    expect(h.snapshot()).toEqual({ evil: true, moon: 0, stars: [], kills: 0, hitsToday: 0, lastKill: "", sinceBoss: 0 });
     expect(h.monster?.hp).toBe(TUNING.hp);
   });
 
-  it("carries the moon, stars and boss clock over a reload", () => {
-    const h = steady();
+  it("carries the twin, moon, stars and boss clock over a reload", () => {
+    const h = good();
     h.event({ type: "follow", user: "Sam" });
     h.event({ type: "like", user: "Sam", count: 40 });
     run(h, 10);
     const again = steady();
     again.restore(JSON.parse(JSON.stringify(h.snapshot())));
     expect(again.stars).toEqual(["Sam"]);
-    expect(again.moon).toBeCloseTo(0.4);
+    expect(again.moon).toBeCloseTo(h.moon);
+    expect(again.monster!.evil).toBe(false);
   });
 });
 

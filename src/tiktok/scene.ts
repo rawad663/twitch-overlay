@@ -32,6 +32,9 @@ export interface Layout {
 const STAR_SPOTS = [[70, 190], [165, 165], [265, 205], [345, 160], [120, 265], [225, 290], [320, 255], [60, 340], [175, 365], [285, 345], [90, 430], [210, 445]] as const;
 const MOON = { x: 905, y: 285, r: 82 };
 
+const EVIL = ["#7a2ff2", "#a97bff", "#14062e"];
+const SWEET = ["#ffe2ad", "#f9be7c", "#fff", "#ff7d8e"];
+
 interface Bit { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; c: string }
 
 export class Scene {
@@ -130,6 +133,9 @@ export class Scene {
       case "likes":
         this.owedHearts = Math.min(40, this.owedHearts + Math.ceil(Math.min(cue.count, 15)));
         break;
+      case "poof":
+        this.burst(cue.x, mid, 46, cue.evil ? EVIL : SWEET, 620);
+        break;
       case "slam":
         this.shake = 0.5;
         break;
@@ -202,7 +208,7 @@ export class Scene {
     }
 
     const { x, y, r } = MOON;
-    const full = h.full > 0;
+    const full = !!h.monster && h.monster.evil;
     const glow = g.createRadialGradient(x, y, r * 0.7, x, y, r * 2.1);
     glow.addColorStop(0, full ? "rgba(232,163,61,.55)" : "rgba(122,47,242,.5)");
     glow.addColorStop(1, "rgba(122,47,242,0)");
@@ -213,10 +219,10 @@ export class Scene {
     g.beginPath();
     g.arc(x, y, r, 0, TAU);
     g.clip();
-    const level = y + r - (full ? 1 : h.moon) * r * 2;
+    const level = y + r - h.moon * r * 2;
     g.beginPath();
     g.moveTo(x - r, y + r);
-    for (let i = 0; i <= 20; i++) g.lineTo(x - r + (i * r) / 10, level + (full ? 0 : Math.sin(i * 0.7 + this.T * 3) * 5));
+    for (let i = 0; i <= 20; i++) g.lineTo(x - r + (i * r) / 10, level + Math.sin(i * 0.7 + this.T * 1.6) * 4);
     g.lineTo(x + r, y + r);
     g.fillStyle = full ? "#ffe2ad" : "#e9e0ff";
     g.fill();
@@ -227,7 +233,7 @@ export class Scene {
     g.strokeStyle = full ? gain : rune;
     g.lineWidth = 4;
     g.stroke();
-    this.text(full ? "Double damage" : "Likes fill the moon", x, y + 130, full ? 42 : 32, cream, "center", 330);
+    this.text(full ? "Hits drain the moon" : "Likes fill the moon", x, y + 130, 32, cream, "center", 330);
 
     if (h.curse) this.curse(h);
     g.strokeStyle = violet;
@@ -330,11 +336,13 @@ export class Scene {
 
     const m = h.monster;
     if (m && !m.dead) {
-      this.text(m.boss ? "The Boss" : "Gloomhorn", 28, bottom - 14, 40, cream, "left", 180);
-      this.box(220, bottom - 42, 390, 28, 14, "#07030f");
-      const w = 386 * cl(m.hp / m.max);
-      if (w > 4) this.box(222, bottom - 40, w, 24, 12, rune);
-      this.text("Type anything to shoot it", W - 28, bottom - 14, 40, "#fff", "right", 410);
+      this.text(!m.evil ? "Boba" : m.boss ? "Big Evil Boba" : "Evil Boba", 28, bottom - 14, 40, cream, "left", 220);
+      if (m.evil) {
+        this.box(260, bottom - 42, 350, 28, 14, "#07030f");
+        const w = 346 * cl(m.hp / m.max);
+        if (w > 4) this.box(262, bottom - 40, w, 24, 12, rune);
+      }
+      this.text(m.evil ? "Type anything to save Boba" : "Type anything to feed him", W - 28, bottom - 14, 40, "#fff", "right", 410);
     }
   }
 
@@ -344,7 +352,7 @@ export class Scene {
     g.fillStyle = this.c.violet;
     g.fillRect(0, y, W, this.at.bar);
     this.text(h.followers === null ? "Follow and join the stars" : `${h.followers.toLocaleString("en-US")} followers`, 30, y + 57, 50, "#fff", "left", 520);
-    this.text(h.lastKill || "No kills yet", W - 30, y + 55, 38, this.c.cream, "right", 470);
+    this.text(h.lastKill || (h.monster && !h.monster.evil ? "Boba is safe. For now." : "Boba needs saving"), W - 30, y + 55, 38, this.c.cream, "right", 470);
   }
 
   private bubble(h: Hunt) {
@@ -487,6 +495,14 @@ export class Scene {
       const x = x0 + (to.x - x0) * p;
       const y = y0 + (to.y - y0) * p - Math.sin(p * Math.PI) * 95;
       const col = a.gift ? gain : cream;
+      if (a.treat) {
+        // A tapioca pearl, thrown the way the arrows fly.
+        this.disc(x, y, a.gift ? 30 : 22, cream);
+        this.disc(x, y, a.gift ? 25 : 17, a.gift ? gain : "#6e3a26");
+        this.disc(x - 6, y - 7, 5, "#fff");
+        this.text(a.name, cl(x - s * 40, 130, W - 130), y - 38, 52, "#fff", "center", 420);
+        continue;
+      }
       g.save();
       g.translate(x, y);
       g.scale(s, 1);
@@ -581,12 +597,13 @@ export class Scene {
       this.owedHearts--;
       this.hearts.push({ x: rnd(900, 1030), y: d.bottom + this.at.game + this.at.bar, t: 0, s: rnd(0.7, 1.3), c: ["#ff5f8f", rune, "#fff"][Math.floor(rnd(0, 3))]! });
     }
-    // Each like flies up into the moon.
+    // Each like flies into the moon, or into Evil Boba, who can't stand it.
+    const goal = m && m.evil && !m.dead ? { x: cl(m.x, 60, W - 60), y: d.y - 90 } : MOON;
     this.hearts = this.hearts.filter((q) => (q.t += dt * 0.7) < 1);
     for (const q of this.hearts) {
       const p = q.t * q.t;
-      const x = q.x + (MOON.x - q.x) * p + Math.sin(q.t * 9 + q.s * 9) * 24 * (1 - q.t);
-      const y = q.y + (MOON.y - q.y) * p;
+      const x = q.x + (goal.x - q.x) * p + Math.sin(q.t * 9 + q.s * 9) * 24 * (1 - q.t);
+      const y = q.y + (goal.y - q.y) * p;
       const s = q.s * (1 - p * 0.6);
       g.globalAlpha = cl((1 - q.t) * 5);
       g.save();

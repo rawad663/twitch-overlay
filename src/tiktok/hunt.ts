@@ -1,20 +1,24 @@
 /**
- * The hunt's rules: where the monster is, what it is doing, who hit it and what
+ * The hunt's rules. Evil Boba taunts until chat has beaten the evil out of him;
+ * then he is Boba, Rawad's plush, until the moon is full and he turns again.
+ * where the monster is, what it is doing, who hit it and what
  * the votes say. No canvas and no sockets in here. The drawing reads this state
  * every frame and empties `cues`, the one-off moments it has to show.
  */
 import { TIKTOK_STAGE } from "@/design/stage";
 import type { Command, HuntEvent, Settings, Snapshot } from "./events";
 import { DEFAULT_SETTINGS } from "./events";
-import { FOUND, HURT, HURT_CRIT, LINES, LOOT, MOONSTRUCK, SIGNS, WOKEN, type Act } from "./taunts";
+import { FEELING_ODD, FOUND, HURT, HURT_CRIT, KIND, KIND_SIGNS, LINES, LOOT, SIGNS, WOKEN, type Act } from "./taunts";
 
 export const TUNING = {
   /** A typical LIVE hour brings about 39 comments from 7 people (22 LIVEs, Nov-Dec 2026), so a kill takes about ten minutes. */
   hp: 6,
   bossHp: 10,
-  /** The same hours bring about 225 likes: a full moon roughly twice an hour. */
+  /** The same hours bring about 225 likes. With the slow rise on its own, Boba stays sweet for about 13 minutes. */
   likesPerMoon: 100,
-  fullMoonSeconds: 20,
+  moonRises: 25 * 60,
+  /** While he is evil, likes hurt him instead. */
+  likesPerHit: 40,
   critChance: 0.2,
   dodgeChance: 0.15,
   /** The same viewer's comments land at most this often, so one person can't machine-gun it. */
@@ -30,7 +34,6 @@ export const TUNING = {
   bigBitGap: 100,
   /** Pixels a second. */
   walk: 110,
-  moonWalk: 190,
   napAfter: 150,
   portalSeconds: 14,
   voteSeconds: { bet: 30, curse: 25 },
@@ -49,7 +52,9 @@ export type Cue =
   | { k: "follow"; name: string }
   | { k: "share"; name: string }
   | { k: "likes"; count: number }
-  | { k: "slam" };
+  | { k: "slam" }
+  /** The moment he changes. */
+  | { k: "poof"; x: number; evil: boolean };
 
 export interface Arrow {
   name: string;
@@ -60,9 +65,12 @@ export interface Arrow {
   dmg: number;
   crit: boolean;
   dodged: boolean;
+  /** A pearl for the good twin, not an arrow. */
+  treat: boolean;
 }
 
 export interface Monster {
+  evil: boolean;
   boss: boolean;
   hp: number;
   max: number;
@@ -110,10 +118,15 @@ const ACT_SECONDS: Record<Act, number> = {
   nap: 14,
   callout: 3.6,
   dodge: 1.3,
+  wave: 3.2,
+  eat: 2.2,
+  turn: 4.2,
+  cured: 4.6,
 };
 
 /** What it picks from when left alone. */
 const BAG: readonly Act[] = ["tongue", "tongue", "sign", "sign", "laugh", "wiggle", "hide", "dance", "corner", "perch", "lick"];
+const KIND_BAG: readonly Act[] = ["wave", "wave", "sign", "sign", "laugh", "dance", "hide", "perch"];
 const BIG: readonly Act[] = ["hide", "dance", "corner", "perch", "lick"];
 
 const W = TIKTOK_STAGE.w;
@@ -127,9 +140,8 @@ export class Hunt {
   bubble: Bubble | null = null;
   cues: Cue[] = [];
   vote: Vote | null = null;
+  /** 0 to 1. Fills while he is good; while he is evil it is his health, and it drains as he is hit. */
   moon = 0;
-  /** Seconds of full moon left. */
-  full = 0;
   portal = 0;
   curse: { kind: "webs" | "slime"; left: number } | null = null;
   followers: number | null = null;
@@ -149,13 +161,15 @@ export class Hunt {
   private recent: Act[] = [];
   private nextBit = 12;
   private lastBig = -99;
+  private love = 0;
+  private warned = false;
   private damageBy = new Map<string, number>();
   private lastShot = new Map<string, number>();
   private voters = new Set<string>();
   private waiting: string[] = [];
 
   constructor(private rnd: () => number = Math.random) {
-    this.spawn(false);
+    this.spawn(true);
     this.monster!.x = 330;
   }
 
@@ -177,10 +191,9 @@ export class Hunt {
         break;
       case "like":
         this.cues.push({ k: "likes", count: ev.count });
-        if (this.full <= 0) {
-          this.moon = Math.min(1, this.moon + ev.count / TUNING.likesPerMoon);
-          if (this.moon >= 1) this.fullMoon();
-        }
+        if (!this.monster || this.monster.dead) break;
+        if (this.monster.evil) this.hurtWithLove(ev.user, ev.count);
+        else this.moon = Math.min(1, this.moon + ev.count / TUNING.likesPerMoon);
         break;
       case "follow":
         if (this.followers !== null) this.followers++;
@@ -198,20 +211,39 @@ export class Hunt {
 
   private shoot(name: string, gift: boolean) {
     const m = this.monster;
-    if (!m || m.dead || this.arrows.length >= 10) return;
+    if (!m || m.dead || m.act === "turn" || m.act === "cured" || this.arrows.length >= 10) return;
     const last = this.lastShot.get(name);
     if (!gift && last !== undefined && this.time - last < TUNING.sameViewerGap) return;
     this.lastShot.set(name, this.time);
+    const from = m.x > W / 2 ? "left" : "right";
+    if (!m.evil) {
+      this.arrows.push({ name, t: 0, from, gift, dmg: 0, crit: false, dodged: false, treat: true });
+      return;
+    }
     // A first shot always lands: missing is only funny to someone who has hit it before.
     const dodged = !gift && last !== undefined && (m.act === "walk" || m.act === "rest") && this.rnd() < TUNING.dodgeChance;
     const crit = !dodged && !gift && this.rnd() < TUNING.critChance;
-    const dmg = (gift ? 3 : crit ? 2 : 1) * (this.full > 0 ? 2 : 1);
-    this.arrows.push({ name, t: 0, from: m.x > W / 2 ? "left" : "right", gift, dmg, crit, dodged });
+    const dmg = gift ? 3 : crit ? 2 : 1;
+    this.arrows.push({ name, t: 0, from, gift, dmg, crit, dodged, treat: false });
+  }
+
+  private hurtWithLove(name: string, count: number) {
+    this.love += count;
+    const m = this.monster!;
+    const dmg = Math.min(2, Math.floor(this.love / TUNING.likesPerHit));
+    if (dmg < 1 || m.act === "turn") return;
+    this.love = 0;
+    this.land({ name, t: 1, from: "left", gift: false, dmg, crit: false, dodged: false, treat: false });
   }
 
   private land(a: Arrow) {
     const m = this.monster;
-    if (!m || m.dead) return;
+    // Shot at one twin, landed on the other.
+    if (!m || m.dead || a.treat === m.evil || m.act === "turn") return;
+    if (a.treat) {
+      if (m.act === "rest" || m.act === "walk" || m.act === "nap" || m.act === "wave") this.start("eat", a.name);
+      return;
+    }
     if (a.dodged) {
       this.cues.push({ k: "miss", x: m.x });
       this.start("dodge", a.name);
@@ -231,29 +263,28 @@ export class Hunt {
 
   private die(lastHit: string) {
     const m = this.monster!;
-    m.dead = 0.001;
     this.bubble = null;
+    this.moon = 0;
+    this.love = 0;
+    this.warned = false;
     this.kills++;
     const ranked = [...this.damageBy.entries()].sort((x, y) => y[1] - x[1]).map(([n]) => n);
     const top = ranked[0] ?? lastHit;
-    this.lastKill = `${top} killed ${m.boss ? "the Boss" : "Gloomhorn"}`;
+    this.lastKill = `${top} saved Boba`;
     this.damageBy.clear();
     this.cues.push({ k: "death", x: m.x, boss: m.boss });
-    if (m.boss) this.openPortal();
-    else {
+    if (m.boss) {
+      // He goes through the portal, and Boba walks back in when it closes.
+      m.dead = 0.001;
+      this.openPortal();
+    } else {
       const first = Math.floor(this.rnd() * LOOT.length);
       const labels = ranked.slice(0, 3).map((n, i) => `${n}'s ${LOOT[(first + i * 2) % LOOT.length]}`);
       this.cues.push({ k: "loot", x: m.x, labels });
-      this.respawn = 6;
+      m.evil = false;
+      this.scheduleBit();
+      this.start("cured");
     }
-  }
-
-  private fullMoon() {
-    this.moon = 1;
-    this.full = TUNING.fullMoonSeconds;
-    this.cues.push({ k: "slam" });
-    if (this.monster && !this.monster.dead) this.walk();
-    this.say(this.pick(MOONSTRUCK), "", 2.6);
   }
 
   /* ── what Rawad does from the control page ── */
@@ -269,24 +300,27 @@ export class Hunt {
         if (this.vote?.kind === "bet" && this.vote.phase !== "result") this.settleBet(c.lived);
         break;
       case "boss":
-        this.spawn(true);
+        if (!this.monster || this.monster.dead) this.spawn(false);
+        this.turnEvil(true);
+        break;
+      case "moon":
+        if (this.monster && !this.monster.evil) this.moon = 1;
         break;
       case "kill":
-        if (this.monster && !this.monster.dead) this.die("Chat");
+        if (this.monster?.evil && !this.monster.dead) this.die("Chat");
         break;
       case "portal":
         this.monster = null;
         this.openPortal();
         break;
       case "taunt":
-        if (this.monster && !this.monster.dead) this.start(c.act && c.act in ACT_SECONDS ? (c.act as Act) : this.nextTaunt());
+        if (this.monster && !this.monster.dead) this.start(c.act && c.act in ACT_SECONDS && c.act !== "turn" && c.act !== "cured" ? (c.act as Act) : this.nextTaunt());
         break;
       case "newlive":
-        this.restore({ moon: 0, stars: [], kills: 0, hitsToday: 0, lastKill: "", sinceBoss: 0 });
-        this.full = 0;
+        this.restore({ evil: true, moon: 0, stars: [], kills: 0, hitsToday: 0, lastKill: "", sinceBoss: 0 });
         this.vote = null;
         this.curse = null;
-        this.spawn(false);
+        this.spawn(true);
         break;
       case "quiet":
         this.quiet = c.on;
@@ -339,20 +373,31 @@ export class Hunt {
 
   /* ── the monster ── */
 
-  spawn(boss: boolean) {
+  spawn(evil: boolean) {
     const right = this.rnd() < 0.5;
-    const hp = boss ? TUNING.bossHp : TUNING.hp;
-    this.monster = { boss, hp, max: hp, x: right ? W + 170 : -170, dir: right ? -1 : 1, act: "walk", t: 0, dur: 0, toX: right ? RIGHT - 80 : LEFT + 80, sign: "", sinceHit: 99, dead: 0 };
+    this.monster = { evil, boss: false, hp: TUNING.hp, max: TUNING.hp, x: right ? W + 170 : -170, dir: right ? -1 : 1, act: "walk", t: 0, dur: 0, toX: right ? RIGHT - 80 : LEFT + 80, sign: "", sinceHit: 99, dead: 0 };
     this.damageBy.clear();
     this.arrows = [];
     this.bubble = null;
     this.portal = 0;
     this.respawn = 0;
+  }
+
+  /** The full moon. When a boss is due he comes back bigger. */
+  private turnEvil(boss: boolean) {
+    const m = this.monster!;
+    m.evil = true;
+    m.boss = boss;
+    m.hp = m.max = boss ? TUNING.bossHp : TUNING.hp;
+    this.damageBy.clear();
+    this.arrows = [];
+    this.love = 0;
+    this.scheduleBit();
+    this.start("turn");
     if (boss) {
       this.bossNext = false;
       this.bossAge = 0;
       this.sinceBoss = 0;
-      this.cues.push({ k: "slam" });
     }
   }
 
@@ -371,7 +416,6 @@ export class Hunt {
   /** After anything he does: sit down where he is, or walk back on first. */
   private settle() {
     const m = this.monster!;
-    if (this.full > 0) return this.walk();
     if (m.x < LEFT || m.x > RIGHT) {
       m.toX = m.x < LEFT ? LEFT + 80 : RIGHT - 80;
       return this.walk();
@@ -395,7 +439,7 @@ export class Hunt {
 
   private nextTaunt(): Act {
     const big = this.time - this.lastBig > TUNING.bigBitGap;
-    const fresh = BAG.filter((a) => !this.recent.includes(a) && (big || !BIG.includes(a)));
+    const fresh = (this.monster!.evil ? BAG : KIND_BAG).filter((a) => !this.recent.includes(a) && (big || !BIG.includes(a)));
     return this.pick(fresh);
   }
 
@@ -406,11 +450,16 @@ export class Hunt {
     m.dur = ACT_SECONDS[act];
     m.toX = LEFT + 60 + this.rnd() * (RIGHT - LEFT - 120);
     if (BIG.includes(act)) this.lastBig = this.time;
-    this.recent = [...this.recent, act].slice(-3);
+    this.recent = [...this.recent, act].slice(-2);
     if (act === "corner") m.dir = m.x > W / 2 ? 1 : -1;
-    if (act === "sign") m.sign = this.rnd() < 0.5 ? (this.hitsToday === 0 ? "0 HITS TODAY. LOL" : `ONLY ${this.hitsToday} HIT${this.hitsToday === 1 ? "" : "S"} TODAY`) : this.pick(SIGNS);
+    if (act === "sign" && !m.evil) m.sign = this.pick(KIND_SIGNS);
+    else if (act === "sign") m.sign = this.rnd() < 0.5 ? (this.hitsToday === 0 ? "0 HITS TODAY. LOL" : `ONLY ${this.hitsToday} HIT${this.hitsToday === 1 ? "" : "S"} TODAY`) : this.pick(SIGNS);
     // Hiding, the corner and the close-up speak when the face shows up (see tick).
-    if (act !== "hide" && act !== "corner" && act !== "lick" && act !== "sign") this.say(this.pick(LINES[act]), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
+    if (act !== "hide" && act !== "corner" && act !== "lick" && act !== "sign" && act !== "turn" && act !== "cured") this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
+  }
+
+  private line(act: Act) {
+    return this.pick((!this.monster!.evil && KIND[act]) || LINES[act]);
   }
 
   private say(line: string, name: string, dur: number) {
@@ -436,14 +485,6 @@ export class Hunt {
       return;
     }
     if (m.act === "walk") {
-      if (this.full > 0) {
-        // Moonstruck, he paces from side to side.
-        m.x += m.dir * TUNING.moonWalk * dt;
-        if (m.x > RIGHT) m.dir = -1;
-        if (m.x < LEFT) m.dir = 1;
-        m.toX = m.x;
-        return;
-      }
       const step = TUNING.walk * dt;
       if (Math.abs(m.toX - m.x) <= step) return this.settle();
       m.dir = m.toX > m.x ? 1 : -1;
@@ -461,13 +502,21 @@ export class Hunt {
     if (m.act === "hide") {
       // Down by 0.5 s, peeking from 1.6 s somewhere else, out with a jump at 4 s.
       if (this.crossed(m, 0.7, dt)) m.x = m.toX;
-      if (this.crossed(m, 4, dt)) this.say(this.pick(LINES.hide), "", 1.8);
+      if (this.crossed(m, 4, dt)) this.say(this.line("hide"), "", 1.8);
     }
     if (m.act === "corner") {
       const edge = m.dir > 0 ? W + 170 : -170;
       if (m.t < 1.2) m.x += Math.sign(edge - m.x) * Math.min(Math.abs(edge - m.x), 600 * dt);
       else m.x = edge;
       if (this.crossed(m, 1.8, dt)) this.say(this.pick(LINES.corner), "", 2.2);
+    }
+    if (m.act === "turn" && this.crossed(m, 1.9, dt)) {
+      this.cues.push({ k: "slam" }, { k: "poof", x: m.x, evil: true });
+      this.say(this.pick(LINES.turn), "", 2);
+    }
+    if (m.act === "cured" && this.crossed(m, 1.2, dt)) {
+      this.cues.push({ k: "poof", x: m.x, evil: false });
+      this.say(this.pick(LINES.cured), "", 2.8);
     }
     if (m.act === "lick" && this.crossed(m, 0.8, dt)) this.say(this.pick(LINES.lick), "", 2.4);
     if (m.t >= m.dur) {
@@ -483,7 +532,7 @@ export class Hunt {
     this.waiting = [];
     const m = this.monster;
     const free = m && !m.dead && m.x > LEFT && m.x < RIGHT && (m.act === "walk" || m.act === "rest" || m.act === "sign" || m.act === "dance" || m.act === "laugh");
-    if (free && this.full <= 0 && this.time - this.lastCallout > TUNING.calloutGap) {
+    if (free && this.time - this.lastCallout > TUNING.calloutGap) {
       this.lastCallout = this.time;
       this.start("callout", first);
     }
@@ -508,14 +557,11 @@ export class Hunt {
       return false;
     });
 
-    if (this.full > 0 && (this.full -= dt) <= 0) {
-      this.full = 0;
-      this.moon = 0;
-    }
+    this.tickMoon(dt);
     if (this.curse && (this.curse.left -= dt) <= 0) this.curse = null;
     if (this.portal > 0) this.portal = Math.max(0, this.portal - dt);
     if (this.bubble && (this.bubble.t += dt) >= this.bubble.dur) this.bubble = null;
-    if (this.respawn > 0 && (this.respawn -= dt) <= 0) this.spawn(this.bossNext);
+    if (this.respawn > 0 && (this.respawn -= dt) <= 0) this.spawn(false);
 
     this.tickVote(dt);
     this.tickMonster(dt);
@@ -524,13 +570,29 @@ export class Hunt {
     if (m?.boss && !m.dead && (this.bossAge += dt) >= TUNING.bossStays) {
       this.monster = null;
       this.openPortal();
-    } else if (m && !m.boss && !m.dead && this.sinceBoss >= TUNING.bossEvery + 5 * 60) this.spawn(true);
+    } else if (m && !m.boss && !m.dead && (m.act === "rest" || m.act === "walk") && this.sinceBoss >= TUNING.bossEvery + 5 * 60) this.turnEvil(true);
+  }
+
+  private tickMoon(dt: number) {
+    const m = this.monster;
+    if (!m || m.dead) return;
+    if (m.evil) {
+      this.moon = m.hp / m.max;
+      return;
+    }
+    this.moon = Math.min(1, this.moon + dt / TUNING.moonRises);
+    const free = m.act === "rest" || (m.act === "walk" && m.x > LEFT && m.x < RIGHT);
+    if (free && this.moon >= 1) this.turnEvil(this.bossNext);
+    else if (free && this.moon > 0.88 && !this.warned) {
+      this.warned = true;
+      this.say(this.pick(FEELING_ODD), "", 3);
+    }
   }
 
   /* ── surviving a reload ── */
 
   snapshot(): Snapshot {
-    return { moon: this.moon, stars: this.stars, kills: this.kills, hitsToday: this.hitsToday, lastKill: this.lastKill, sinceBoss: this.sinceBoss };
+    return { evil: this.monster?.evil ?? false, moon: this.moon, stars: this.stars, kills: this.kills, hitsToday: this.hitsToday, lastKill: this.lastKill, sinceBoss: this.sinceBoss };
   }
 
   restore(s: Snapshot) {
@@ -540,5 +602,6 @@ export class Hunt {
     this.hitsToday = s.hitsToday;
     this.lastKill = s.lastKill;
     this.sinceBoss = s.sinceBoss;
+    if (this.monster) this.monster.evil = s.evil ?? true;
   }
 }

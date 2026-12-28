@@ -19,6 +19,8 @@ export type Command =
   | { cmd: "curse" }
   | { cmd: "boss" }
   | { cmd: "kill" }
+  /** Fills the moon, which turns Boba evil. */
+  | { cmd: "moon" }
   | { cmd: "portal" }
   | { cmd: "taunt"; act?: string }
   | { cmd: "quiet"; on: boolean }
@@ -28,6 +30,8 @@ export type Command =
 /** Kept by the reader so a page reload, or a LIVE Studio scene change, loses nothing. */
 export interface Snapshot {
   moon: number;
+  /** Which twin is out. Missing in snapshots from before 2026-12-28. */
+  evil?: boolean;
   stars: string[];
   kills: number;
   hitsToday: number;
