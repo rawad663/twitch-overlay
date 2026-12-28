@@ -36,7 +36,7 @@ const button = (into: string, label: string, run: () => void) => {
   b.onclick = run;
   $(into).appendChild(b);
 };
-const ACTS: [Act, string][] = [["tongue", "Tongue out"], ["lick", "Lick the screen"], ["hide", "Hide"], ["corner", "Peek from the side"], ["wiggle", "Wiggle"], ["perch", "Sit on my camera"], ["sign", "Hold a sign"], ["laugh", "Laugh"], ["dance", "Dance"], ["nap", "Fall asleep"], ["wave", "Wave"]];
+const ACTS: [Act, string][] = [["tongue", "Tongue out"], ["hide", "Hide"], ["corner", "Peek from the side"], ["wiggle", "Wiggle"], ["perch", "Sit on my camera"], ["sign", "Hold a sign"], ["laugh", "Laugh"], ["dance", "Dance"], ["nap", "Fall asleep"], ["sneak", "Sneak about"], ["scheme", "Plot something"], ["chew", "Eat my camera frame"], ["wave", "Wave"], ["peekaboo", "Peekaboo"], ["hum", "Hum a tune"], ["firefly", "Chase a firefly"]];
 for (const [act, label] of ACTS) button("acts", label, () => command({ cmd: "taunt", act }));
 
 const NAMES = ["Sam", "Alex", "Noor", "Mika", "Theo"];

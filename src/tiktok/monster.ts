@@ -86,6 +86,8 @@ interface Face {
   l?: [number, number];
   r?: [number, number];
   fingers?: number;
+  /** 0 to 1: how far his hands are over his eyes. */
+  cover?: number;
   legs?: number;
 }
 
@@ -265,8 +267,15 @@ function front(g: G, s: Skin, f: Face, T: number) {
     curve(g, [0, y0, sw * 0.2, y0 + len * 0.6, sw, y0 + len], 32, TONGUE);
     curve(g, [0, y0 + 6, sw * 0.2, y0 + len * 0.55, sw * 0.8, y0 + len * 0.8], 5, TONGUE_DARK);
   }
-  arm(g, s, -1, f.l ?? [-104, -44], f.fingers ?? 0);
-  arm(g, s, 1, f.r ?? [104, -44], -(f.fingers ?? 0));
+  const l = f.l ?? [-104, -44];
+  const r = f.r ?? [104, -44];
+  arm(g, s, -1, l, f.fingers ?? 0);
+  arm(g, s, 1, r, -(f.fingers ?? 0));
+  if (f.cover)
+    for (const [x, y] of [l, r]) {
+      disc(g, x, y, 12 + 18 * f.cover, s.ink);
+      disc(g, x, y, 7 + 18 * f.cover, s.body);
+    }
 }
 
 function back(g: G, s: Skin, T: number) {
@@ -290,8 +299,9 @@ export function anchor(m: Monster, d: Ground): { x: number; y: number; head: num
   const s = m.boss ? 1.6 : 1;
   const x = cl(m.x, 60, d.w - 60);
   if (m.act === "perch" && m.t > 0.4 && m.t < m.dur - 0.4) return { x, y: d.top - 60, head: d.top - 170 * (m.boss ? 1.1 : 0.8) };
-  if (m.act === "lick" && m.t > 0.6) return { x: d.w / 2, y: d.top + 100, head: d.top - 120 };
-  if (m.act === "hide" && m.t > 4 && m.t < 4.7) return { x, y: d.y - 150, head: d.y - 325 * s };
+  if (m.act === "chew" && m.t > 0.4 && m.t < m.dur - 0.4) return { x, y: d.top + 20, head: d.top - 150 * s };
+  if (m.act === "firefly") return { x, y: d.y - 75, head: d.y - 285 };
+  if (m.act === "hide" && m.t > 4.8 && m.t < 5.5) return { x, y: d.y - 150, head: d.y - 325 * s };
   if (m.act === "sign") return { x, y: d.y - 75, head: d.y - 320 * s };
   return { x, y: d.y - 75, head: d.y - 242 * s };
 }
@@ -335,23 +345,103 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
     case "callout": {
       const out = e * step(t, 1.5, 1.8) * step(m.dur - t, 0.1, 0.4);
       const poke = Math.sin(T * 7) * 6;
+      if (!m.evil) {
+        // Two happy hops for whoever just came in.
+        const hop = t < 1 ? Math.abs(Math.sin(t * Math.PI * 2)) : 0;
+        shadow(m.x, 1 - hop * 0.25);
+        at(m.x, d.y - hop * 32, 1, 1 + hop * 0.05, 0.04 * Math.sin(T * 3));
+        front(g, skin, { eyes: "happy", mouth: "open", l: [-104, t < 1 ? -150 : -44], r: [104 + Math.sin(T * 7) * 12, -156] }, T);
+        break;
+      }
       shadow(m.x);
       at(m.x, d.y, turn, 1, 0.04 * Math.sin(T * 5));
       front(g, skin, { eyes: out > 0.5 ? "crossed" : "open", mouth: out > 0.3 ? "open" : "grin", tongue: out, swing: Math.sin(T * 8), l: [-100, -40], r: [70 + poke, -58 + poke], fingers: 0.2, ly: 0.2 }, T);
       break;
     }
-    case "lick": {
-      // He runs at the camera, squashes his face on the glass and licks it.
-      const near = step(t, 0.1, 0.8) * step(m.dur - t, 0.05, 0.6);
-      const k = (1 + near * 1.15) / (m.boss ? 1.35 : 1);
-      const x = m.x + (d.w / 2 - m.x) * near;
-      const press = near > 0.95 ? 1 + 0.04 * Math.sin(T * 7) : 1;
-      g.beginPath();
-      g.rect(0, 0, d.w, d.bottom);
-      g.clip();
-      const sweep = Math.sin((t - 1) * 2.6);
-      at(x + sweep * 46 * near, d.y + near * 118, k * turn * press, k / press, sweep * 0.07 * near);
-      front(g, skin, { mouth: "open", tongue: near * (0.75 + 0.2 * Math.sin(T * 9)), swing: sweep * 1.5, eyes: t % 1.8 > 1.2 ? "crossed" : "open", lx: sweep, l: [-128, -120], r: [128, -120], fingers: 0 }, T);
+    case "sneak": {
+      // Low and on tiptoe, claws up. Then he notices he is being watched.
+      const caught = t > 3.1;
+      const go = !caught && t % 1 > 0.35;
+      const low = caught ? 1 : 0.8;
+      const start = caught ? Math.sin(cl((t - 3.1) / 0.3) * Math.PI) : 0;
+      const step2 = go ? Math.sin(T * 13) : 0;
+      shadow(m.x);
+      at(m.x, d.y - start * 16 - Math.abs(step2) * 3, 1, low + start * 0.1, go ? m.dir * 0.09 : 0);
+      if (caught) front(g, skin, { mouth: t > 4.8 ? "grin" : "small", lx: t < 3.6 ? 0 : t < 4.2 ? -1 : t < 4.8 ? 1 : 0, l: [-100, -40], r: [100, -40] }, T);
+      else front(g, skin, { lx: t % 1 < 0.35 ? -m.dir : m.dir, legs: step2, l: [-84 + step2 * 8, -132], r: [84 + step2 * 8, -132], fingers: 0.15 }, T);
+      break;
+    }
+    case "scheme": {
+      // Rubbing his claws together, one eye on Rawad.
+      const rub = Math.sin(T * 9) * 9;
+      shadow(m.x);
+      at(m.x, d.y, 1, 0.93 + 0.015 * Math.sin(T * 9), 0.05 * Math.sin(T * 2));
+      front(g, skin, { lx: cl((d.w / 2 - m.x) / 200, -1, 1), ly: t < 2.2 ? -0.9 : 0, l: [-18, -56 + rub], r: [18, -56 - rub] }, T);
+      break;
+    }
+    case "chew": {
+      // Hangs off the camera's frame and gnaws on it.
+      const up = step(t, 0.1, 0.5) * step(m.dur - t, 0.05, 0.4);
+      const bite = up > 0.95 ? Math.abs(Math.sin(T * 7)) : 0;
+      const lift = d.top + 78 * size - d.y;
+      // The big one shrinks a little up there, so he never covers Rawad.
+      const k = m.boss ? 1 - 0.3 * up : 1;
+      at(m.x, d.y + lift * up * k + bite * 9, k, k * (1 - bite * 0.03), 0.05 * Math.sin(T * 3.5) * up);
+      front(g, skin, { mouth: bite > 0.35 || up < 0.95 ? "open" : "grin", eyes: t > 3.4 ? "wink" : "open", ly: -0.6, legs: Math.sin(T * 7), l: [-78, -44 - 58 * up], r: [78, -44 - 58 * up] }, T);
+      break;
+    }
+    case "peekaboo": {
+      const cover = step(t, 0.1, 0.45) * (1 - step(t, 2.2, 2.4));
+      const pop = Math.sin(cl((t - 2.25) / 0.45) * Math.PI);
+      // One hand slips at 1.2 s, to check you are still there.
+      const slip = step(t, 1.2, 1.4) * (1 - step(t, 1.8, 2));
+      const wide = step(t, 2.2, 2.4) * step(m.dur - t, 0, 0.4);
+      shadow(m.x, 1 - pop * 0.2);
+      at(m.x, d.y - pop * 36, 1 + pop * 0.05, 1 - cover * 0.05 + pop * 0.05, slip * 0.06);
+      const hand = (side: 1 | -1, drop: number): [number, number] => [side * (104 - 66 * cover + 14 * wide), -44 - 74 * cover * (1 - drop * 0.45) - 112 * wide];
+      front(g, skin, { cover, eyes: t > 2.3 ? "happy" : "open", mouth: t > 2.3 ? "open" : "grin", l: hand(-1, 0), r: hand(1, slip) }, T);
+      break;
+    }
+    case "hum": {
+      // Sits down, sways and kicks his feet.
+      const down = step(t, 0, 0.3) * step(m.dur - t, 0, 0.3);
+      const sway = Math.sin(T * 2.4);
+      shadow(m.x, 1.05);
+      at(m.x, d.y + 6 * down, 1 + 0.03 * down, 1 - 0.07 * down, sway * 0.07 * down);
+      front(g, skin, { eyes: "happy", mouth: t % 2.4 < 1.2 ? "small" : "grin", legs: Math.sin(T * 4.8), l: [-88, -26], r: [88, -26] }, T);
+      g.fillStyle = CREAM;
+      for (let i = 0; i < 2; i++) {
+        const q = (t * 0.42 + i / 2) % 1;
+        const x = 92 + q * 46 + Math.sin(q * 9) * 9;
+        const y = -150 - q * 95;
+        g.save();
+        g.globalAlpha *= Math.sin(q * Math.PI) * down;
+        oval(g, x, y, 10, 7, CREAM, -0.4);
+        g.fillRect(x + 6, y - 34, 4, 34);
+        line(g, [x + 8, y - 33, x + 20, y - 24], 5, CREAM);
+        g.restore();
+      }
+      break;
+    }
+    case "firefly": {
+      // It circles him, he hops for it twice, and it settles on his straw.
+      const land = step(t, 3.4, 4);
+      const away = step(t, 6.2, 6.9);
+      const hop = Math.abs(Math.sin(cl((t - 1.4) / 1.7) * Math.PI * 2)) * (t > 1.4 && t < 3.1 ? 1 : 0);
+      const fx = (Math.sin(t * 1.9) * 120) * (1 - land) + 50 * land + 260 * away;
+      const fy = (-232 + Math.sin(t * 3.1) * 26) * (1 - land) - 246 * land - 60 * away;
+      shadow(m.x, 1 - hop * 0.3);
+      g.save();
+      at(m.x, d.y - hop * 46, 1 - hop * 0.03, 1 + hop * 0.06, cl(fx / 1400, -0.06, 0.06));
+      const reach = hop > 0.1 ? 1 : 0;
+      front(g, skin, { lx: cl(fx / 90, -1, 1), ly: -1, eyes: t > 4.2 && t < 6 ? "happy" : "open", mouth: hop > 0.1 || t > 4.2 ? "open" : "grin", l: [-104 + 14 * reach, -44 - 120 * reach], r: [104 - 14 * reach, -44 - 120 * reach] }, T);
+      g.restore();
+      at(m.x, d.y);
+      const glow = 0.65 + 0.35 * Math.sin(T * 5);
+      g.globalAlpha *= 1 - away;
+      disc(g, fx, fy, 26, `rgba(255,226,120,${0.22 * glow})`);
+      disc(g, fx, fy, 15, `rgba(255,226,120,${0.4 * glow})`);
+      disc(g, fx, fy, 6, "#fff6c8");
       break;
     }
     case "hide": {
@@ -359,11 +449,11 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       g.rect(0, 0, d.w, d.y + 4);
       g.clip();
       const tall = 225 * size;
-      const down = t < 0.6 ? step(t, 0.05, 0.5) : t < 4 ? 1 - 0.6 * step(t, 1.5, 1.9) * (1 - step(t, 3.2, 3.5)) : 0;
-      const leap = t > 4 ? Math.sin(cl((t - 4) / 0.55) * Math.PI) * 85 : 0;
-      const out = t > 4;
-      at(m.x, d.y + down * tall - leap, 1, out && t < 4.6 ? 1.12 : 1);
-      front(g, skin, out ? { mouth: "open", eyes: t > 5 ? "happy" : "open", l: [-120, -170], r: [120, -170], fingers: Math.sin(T * 8) * 0.3 } : { lx: Math.sin(t * 5), mouth: "small" }, T);
+      const down = t < 0.6 ? step(t, 0.05, 0.5) : t < 4.8 ? 1 - 0.55 * step(t, 1.1, 1.35) * (1 - step(t, 2.1, 2.3)) - 0.6 * step(t, 2.9, 3.15) * (1 - step(t, 3.9, 4.1)) : 0;
+      const leap = t > 4.8 ? Math.sin(cl((t - 4.8) / 0.55) * Math.PI) * 85 : 0;
+      const out = t > 4.8;
+      at(m.x, d.y + down * tall - leap, 1, out && t < 5.4 ? 1.12 : 1);
+      front(g, skin, out ? { mouth: "open", eyes: t > 5.8 ? "happy" : "open", l: [-120, -170], r: [120, -170], fingers: Math.sin(T * 8) * 0.3 } : { lx: Math.sin(t * 5), mouth: "small" }, T);
       break;
     }
     case "corner": {
@@ -460,10 +550,24 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
     case "rest": {
       // Where he spends most of the LIVE: breathing, blinking and looking around.
       const breath = Math.sin(T * 1.7);
-      const look = [0, 0, -0.8, 0, 0, 0.8][Math.floor(T / 2.6) % 6]!;
       shadow(m.x);
-      at(m.x, d.y, turn * (1 - breath * 0.008), 1 + breath * 0.018);
-      front(g, skin, { lx: look, mouth: "grin", l: [-108, -42 - breath * 3], r: [108, -42 - breath * 3] }, T);
+      if (m.sinceHit < 0.7) {
+        const ow = 1 - m.sinceHit / 0.7;
+        at(m.x, d.y, 1 + ow * 0.1, 1 - ow * 0.14, ow * 0.1);
+        front(g, skin, { eyes: "shut", mouth: "open", l: [-112, -120], r: [112, -120] }, T);
+      } else if (m.evil) {
+        // Hunched, eyes darting, claws drumming now and then.
+        const look = [0, -1, 1, 0, 0, 1, -1, 0][Math.floor(T / 0.9) % 8]!;
+        const drum = T % 7 < 1.6 ? Math.sin(T * 12) * 5 : 0;
+        at(m.x, d.y, 1.02, 0.95 + breath * 0.015, 0.025 * Math.sin(T * 0.8));
+        front(g, skin, { lx: look, l: [-104, -50 + drum], r: [104, -50 - drum], fingers: 0.1 }, T);
+      } else {
+        // Swaying, bobbing, and looking up at Rawad every few seconds.
+        const up = T % 9 > 6.6;
+        const bob = Math.abs(Math.sin(T * 1.9));
+        at(m.x, d.y - bob * 5, 1 - bob * 0.012, 1 + bob * 0.022, 0.035 * Math.sin(T * 1.9));
+        front(g, skin, { lx: up ? cl((d.w / 2 - m.x) / 200, -1, 1) : 0, ly: up ? -1 : 0, l: [-104, -44 - bob * 8], r: [104, -44 - bob * 8] }, T);
+      }
       break;
     }
     case "wave": {
@@ -500,11 +604,20 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       break;
     }
     default: {
-      // He waddles.
-      const wob = Math.sin(T * 6);
-      shadow(m.x);
-      at(m.x, d.y - Math.abs(wob) * 4, 1, 1, wob * 0.05);
-      front(g, skin, { lx: m.dir, legs: wob, l: [-104, -46 + wob * 6], r: [104, -46 - wob * 6] }, T);
+      if (m.evil) {
+        // He prowls: low, leaning into it.
+        const wob = Math.sin(T * 9);
+        shadow(m.x);
+        at(m.x, d.y - Math.abs(wob) * 2, 1.03, 0.88, m.dir * 0.08);
+        front(g, skin, { lx: m.dir, legs: wob, l: [-96, -62 + wob * 7], r: [96, -62 - wob * 7], fingers: 0.1 }, T);
+      } else {
+        // He hops, and lands softly.
+        const air = Math.abs(Math.sin(T * 5));
+        const squash = (1 - air) * 0.08;
+        shadow(m.x, 1 - air * 0.25);
+        at(m.x, d.y - air * 30, 1 + squash, 1 - squash + air * 0.04, m.dir * 0.04);
+        front(g, skin, { lx: m.dir, mouth: "open", eyes: "open", l: [-104, -50 - air * 34], r: [104, -50 - air * 34] }, T);
+      }
     }
   }
   g.restore();

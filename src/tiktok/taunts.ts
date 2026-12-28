@@ -3,7 +3,10 @@ export type Act =
   | "tongue"
   | "hide"
   | "corner"
-  | "lick"
+  /** Evil Boba only: creeping about, plotting, and eating the camera frame. */
+  | "sneak"
+  | "scheme"
+  | "chew"
   | "wiggle"
   | "perch"
   | "sign"
@@ -12,8 +15,11 @@ export type Act =
   | "nap"
   | "callout"
   | "dodge"
-  /** Boba only: a wave, and catching a pearl chat throws him. */
+  /** Boba only: a wave, peekaboo, a tune, a firefly, and a pearl chat throws him. */
   | "wave"
+  | "peekaboo"
+  | "hum"
+  | "firefly"
   | "eat"
   /** Boba turning evil, and Evil Boba turning back. */
   | "turn"
@@ -23,7 +29,9 @@ export const LINES: Record<Act, readonly string[]> = {
   tongue: ["Nyah nyah nyah!", "Pfffffft!", "Can't touch this.", "You missed. Oh wait, you didn't try."],
   hide: ["BOO!", "Miss me?", "Did you blink?"],
   corner: ["Psst. Over here.", "You can't see me.", "Is it gone yet?"],
-  lick: ["Mmm. Tastes like fear.", "Your screen is dirty.", "Hello in there!"],
+  sneak: ["What? I was just standing here.", "You saw nothing.", "Keep watching the game."],
+  scheme: ["Heh heh heh.", "I have a plan.", "He won't see it coming."],
+  chew: ["Nom nom. Nice camera.", "Needs salt.", "He won't miss this bit."],
   wiggle: ["Big target. Still no hits.", "Aim here, genius.", "Even you can't miss this."],
   perch: ["This guy? Really?", "He dies a lot, you know.", "I could do his job."],
   sign: [],
@@ -32,7 +40,10 @@ export const LINES: Record<Act, readonly string[]> = {
   nap: ["Zzz... wake me when someone's brave."],
   callout: ["{n}? Never heard of you.", "Oh no. Not {n}.", "{n} just got here. {n} looks slow.", "Hey {n}! Nyah!", "{n}, you throw like a zombie.", "I bet {n} just watches."],
   dodge: ["Too slow, {n}!", "Nope!", "Swing and a miss, {n}."],
-  wave: [],
+  wave: ["Hi friends!", "You look nice today.", "I'm Boba!"],
+  peekaboo: ["Peekaboo!", "I see you!"],
+  hum: ["La la laaa...", "Hm hm hmmm..."],
+  firefly: ["A friend!", "It likes me!"],
   eat: [],
   turn: ["I'M BAAACK!", "Goodbye, sweet Boba.", "Did you miss me? You should."],
   cured: ["Huh? What did I do?", "Oh no. Was I evil again?", "I had the worst dream."],
@@ -40,10 +51,8 @@ export const LINES: Record<Act, readonly string[]> = {
 
 /** What the good twin says instead. He likes everybody. */
 export const KIND: Partial<Record<Act, readonly string[]>> = {
-  wave: ["Hi friends!", "You look nice today.", "I'm Boba!"],
   callout: ["Hi {n}!", "{n}! You came!", "Yay, it's {n}!", "{n} is my new best friend."],
   eat: ["Yum! Thanks, {n}!", "A pearl from {n}!", "{n}, you're the best."],
-  hide: ["Peekaboo!", "Found you!"],
   perch: ["This is my buddy.", "He's doing his best.", "Hi, big guy!"],
   laugh: ["Hee hee!", "That tickles!"],
   dance: ["Boba dance!", "Wiggle wiggle!"],

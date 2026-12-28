@@ -322,7 +322,7 @@ Refresh the cache of every OBS source and the dock after deploying (bus-5). Keep
 
 ## The hunt (TikTok LIVE)
 
-A portrait overlay for TikTok LIVE Studio, separate from the Twitch one. Boba, Rawad's plush, lives on a strip between the camera and the game with his evil twin inside him. **Evil Boba** taunts whoever is watching: a comment shoots him, likes hurt him, and each hit drains the moon. When it is dark he turns back into **Boba**, who greets people and eats the pearls that comments throw him. Likes fill the moon again (it also rises by itself in 25 minutes), and a full moon turns him evil. He sits still most of the time, with one bit about every half minute. A follow adds a star, and now and then Big Evil Boba comes, whose defeat opens a portal to Twitch.
+A portrait overlay for TikTok LIVE Studio, separate from the Twitch one. Boba, Rawad's plush, lives on a strip between the camera and the game with his evil twin inside him. **Evil Boba** taunts whoever is watching: a comment shoots him, likes hurt him, and each hit drains the moon. When it is dark he turns back into **Boba**, who greets people and eats the pearls that comments throw him. Likes fill the moon again (it also rises by itself in 25 minutes), and a full moon turns him evil. He sits still about 70% of the time, with a bit every 15 to 27 seconds. The twins move differently and share almost no bits: Evil Boba prowls, sneaks, hides, plots and chews the camera frame; Boba hops, hums, plays peekaboo and chases a firefly. Nothing fills the screen. A follow adds a star, and now and then Big Evil Boba comes, whose defeat opens a portal to Twitch.
 
 ```bash
 npm run tiktok:start  # once: starts it hidden now and at every Windows sign-in

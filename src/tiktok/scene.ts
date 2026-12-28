@@ -44,7 +44,6 @@ export class Scene {
   private pills: { t: number; s: string; x: number; y: number }[] = [];
   private loot: { t: number; s: string; x0: number; x: number; y: number }[] = [];
   private hearts: { x: number; y: number; t: number; s: number; c: string }[] = [];
-  private smears: { t: number; pts: number[] }[] = [];
   private owedHearts = 0;
   private flash = 0;
   private shake = 0;
@@ -422,28 +421,6 @@ export class Scene {
     const { violet, rune, cream, gain, deep } = this.c;
     const d = this.d;
     const m = h.monster;
-
-    // Slobber left on the glass after a lick.
-    if (m?.act === "lick" && m.t > 1 && m.t < 4.3) {
-      const s = this.smears[this.smears.length - 1];
-      const x = d.w / 2 + Math.sin((m.t - 1) * 2.6) * 170;
-      const y = d.bottom - 38 + Math.sin(m.t * 5) * 8;
-      if (!s || m.t - dt <= 1) this.smears.push({ t: 0, pts: [x, y] });
-      else s.pts.push(x, y);
-    }
-    this.smears = this.smears.filter((s) => (s.t += dt) < 6);
-    for (const s of this.smears) {
-      if (s.pts.length < 4) continue;
-      g.globalAlpha = 0.3 * cl((6 - s.t) / 2);
-      g.strokeStyle = "#d9f2ff";
-      g.lineWidth = 46;
-      g.lineCap = "round";
-      g.lineJoin = "round";
-      g.beginPath();
-      for (let i = 0; i < s.pts.length; i += 2) g.lineTo(s.pts[i]!, s.pts[i + 1]!);
-      g.stroke();
-    }
-    g.globalAlpha = 1;
 
     this.shots = this.shots.filter((s) => (s.t += dt) < 1);
     for (const s of this.shots) {

@@ -118,6 +118,26 @@ describe("the hunt", () => {
     expect(portals).toBeLessThanOrEqual(3);
   });
 
+  it("gives the twins different bits: neither is seen doing the other's", () => {
+    let i = 1;
+    const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
+    const seen = { evil: new Set<string>(), good: new Set<string>() };
+    for (let s = 0; s < 5 * 3600; s += 0.1) {
+      if (Math.round(s * 10) % 900 === 0) h.event({ type: "comment", user: `V${Math.round(s)}` });
+      h.tick(0.1);
+      h.cues = [];
+      if (h.monster) seen[h.monster.evil ? "evil" : "good"].add(h.monster.act);
+    }
+    for (const act of ["hide", "sneak", "scheme", "chew", "tongue", "wiggle", "corner"]) {
+      expect(seen.evil).toContain(act);
+      expect(seen.good).not.toContain(act);
+    }
+    for (const act of ["firefly", "hum", "peekaboo", "wave", "eat", "dance"]) {
+      expect(seen.good).toContain(act);
+      expect(seen.evil).not.toContain(act);
+    }
+  });
+
   it("runs every taunt on its own and always settles down after it", () => {
     let i = 1;
     const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
@@ -129,7 +149,7 @@ describe("the hunt", () => {
         expect(h.monster.t).toBeLessThan(45);
       }
     }
-    for (const act of ["tongue", "hide", "corner", "lick", "wiggle", "perch", "sign", "laugh", "dance", "nap"]) expect(seen).toContain(act);
+    for (const act of ["tongue", "hide", "corner", "sneak", "scheme", "chew", "wiggle", "perch", "sign", "laugh", "nap"]) expect(seen).toContain(act);
   });
 
   it("sits still most of a normal LIVE hour, and still does a bit about every half minute", () => {

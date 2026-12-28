@@ -29,9 +29,9 @@ export const TUNING = {
   bossStays: 12 * 60,
   calloutGap: 45,
   /** He sits still between bits. Constant movement pulled eyes off Rawad and the game (2026-12-28). */
-  bitEvery: [24, 38],
-  /** The bits that cross the strip or leave it. */
-  bigBitGap: 100,
+  bitEvery: [15, 27],
+  /** The bits that leave the strip. */
+  bigBitGap: 75,
   /** Pixels a second. */
   walk: 110,
   napAfter: 150,
@@ -107,9 +107,11 @@ export interface Vote {
 
 const ACT_SECONDS: Record<Act, number> = {
   tongue: 3.4,
-  hide: 6,
+  hide: 6.8,
   corner: 5,
-  lick: 5,
+  sneak: 5.6,
+  scheme: 4,
+  chew: 4.8,
   wiggle: 3.6,
   perch: 5,
   sign: 4.5,
@@ -119,15 +121,21 @@ const ACT_SECONDS: Record<Act, number> = {
   callout: 3.6,
   dodge: 1.3,
   wave: 3.2,
+  peekaboo: 4.2,
+  hum: 7,
+  firefly: 7,
   eat: 2.2,
   turn: 4.2,
   cured: 4.6,
 };
 
 /** What it picks from when left alone. */
-const BAG: readonly Act[] = ["tongue", "tongue", "sign", "sign", "laugh", "wiggle", "hide", "dance", "corner", "perch", "lick"];
-const KIND_BAG: readonly Act[] = ["wave", "wave", "sign", "sign", "laugh", "dance", "hide", "perch"];
-const BIG: readonly Act[] = ["hide", "dance", "corner", "perch", "lick"];
+const BAG: readonly Act[] = ["hide", "hide", "hide", "sneak", "sneak", "scheme", "tongue", "sign", "wiggle", "laugh", "corner", "chew", "perch"];
+const KIND_BAG: readonly Act[] = ["firefly", "firefly", "hum", "hum", "peekaboo", "peekaboo", "wave", "sign", "dance", "laugh", "perch"];
+const BIG: readonly Act[] = ["corner", "perch", "chew"];
+
+/** Seconds into the bit when its line lands. */
+const PUNCHLINE: Partial<Record<Act, number>> = { hide: 4.8, corner: 1.8, sneak: 3.5, chew: 1.4, peekaboo: 2.3, firefly: 4.2 };
 
 const W = TIKTOK_STAGE.w;
 const LEFT = 150;
@@ -241,7 +249,7 @@ export class Hunt {
     // Shot at one twin, landed on the other.
     if (!m || m.dead || a.treat === m.evil || m.act === "turn") return;
     if (a.treat) {
-      if (m.act === "rest" || m.act === "walk" || m.act === "nap" || m.act === "wave") this.start("eat", a.name);
+      if (m.act === "rest" || m.act === "walk" || m.act === "nap" || m.act === "wave" || m.act === "hum" || m.act === "sign") this.start("eat", a.name);
       return;
     }
     if (a.dodged) {
@@ -454,8 +462,9 @@ export class Hunt {
     if (act === "corner") m.dir = m.x > W / 2 ? 1 : -1;
     if (act === "sign" && !m.evil) m.sign = this.pick(KIND_SIGNS);
     else if (act === "sign") m.sign = this.rnd() < 0.5 ? (this.hitsToday === 0 ? "0 HITS TODAY. LOL" : `ONLY ${this.hitsToday} HIT${this.hitsToday === 1 ? "" : "S"} TODAY`) : this.pick(SIGNS);
-    // Hiding, the corner and the close-up speak when the face shows up (see tick).
-    if (act !== "hide" && act !== "corner" && act !== "lick" && act !== "sign" && act !== "turn" && act !== "cured") this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
+    if (act === "sneak") m.dir = m.x < W / 2 ? 1 : -1;
+    // These speak at their punchline instead (see tick).
+    if (act !== "sign" && act !== "cured" && act !== "turn" && !(act in PUNCHLINE)) this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
   }
 
   private line(act: Act) {
@@ -500,15 +509,23 @@ export class Hunt {
       return;
     }
     if (m.act === "hide") {
-      // Down by 0.5 s, peeking from 1.6 s somewhere else, out with a jump at 4 s.
-      if (this.crossed(m, 0.7, dt)) m.x = m.toX;
-      if (this.crossed(m, 4, dt)) this.say(this.line("hide"), "", 1.8);
+      // Down by 0.5 s, two peeks in two places, then out with a jump in a third.
+      if (this.crossed(m, 0.7, dt) || this.crossed(m, 2.6, dt) || this.crossed(m, 4.4, dt)) {
+        const was = m.x;
+        m.x = m.toX;
+        m.toX = LEFT + ((was - LEFT + 240 + this.rnd() * 260) % (RIGHT - LEFT));
+      }
     }
+    if (m.act === "sneak" && m.t < 3) {
+      // Three quick creeps with a stop after each.
+      if (m.t % 1 > 0.35) m.x = Math.max(LEFT, Math.min(RIGHT, m.x + m.dir * 170 * dt));
+    }
+    const line = PUNCHLINE[m.act as Act];
+    if (line !== undefined && this.crossed(m, line, dt)) this.say(this.line(m.act as Act), "", Math.min(2.4, m.dur - line));
     if (m.act === "corner") {
       const edge = m.dir > 0 ? W + 170 : -170;
       if (m.t < 1.2) m.x += Math.sign(edge - m.x) * Math.min(Math.abs(edge - m.x), 600 * dt);
       else m.x = edge;
-      if (this.crossed(m, 1.8, dt)) this.say(this.pick(LINES.corner), "", 2.2);
     }
     if (m.act === "turn" && this.crossed(m, 1.9, dt)) {
       this.cues.push({ k: "slam" }, { k: "poof", x: m.x, evil: true });
@@ -518,7 +535,6 @@ export class Hunt {
       this.cues.push({ k: "poof", x: m.x, evil: false });
       this.say(this.pick(LINES.cured), "", 2.8);
     }
-    if (m.act === "lick" && this.crossed(m, 0.8, dt)) this.say(this.pick(LINES.lick), "", 2.4);
     if (m.t >= m.dur) {
       this.settle();
     }
@@ -531,7 +547,7 @@ export class Hunt {
     this.cues.push({ k: "join", name: first, more: this.waiting.length - 1 });
     this.waiting = [];
     const m = this.monster;
-    const free = m && !m.dead && m.x > LEFT && m.x < RIGHT && (m.act === "walk" || m.act === "rest" || m.act === "sign" || m.act === "dance" || m.act === "laugh");
+    const free = m && !m.dead && m.x > LEFT && m.x < RIGHT && (m.act === "walk" || m.act === "rest" || m.act === "hum" || m.act === "scheme" || m.act === "sign" || m.act === "dance" || m.act === "laugh");
     if (free && this.time - this.lastCallout > TUNING.calloutGap) {
       this.lastCallout = this.time;
       this.start("callout", first);
