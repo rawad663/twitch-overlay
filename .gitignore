@@ -8,3 +8,7 @@ next-env.d.ts
 
 # screenshots from the verify/compare harnesses
 .verify/
+
+# the TikTok reader: local username, key and saved state
+/tiktok/.env
+/tiktok/data/

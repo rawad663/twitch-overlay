@@ -36,7 +36,7 @@ scripts/                verify · compare · diff-shots (Playwright)
 - **React never renders per frame.** The scene engine owns its own rAF loop and all particle state; it emits a status snapshot at ≤4Hz for the headline. Balloons are their own rAF canvas over the stage, not drawn in the starfield. Anything at 60fps belongs in `engine/`, not in a hook.
 - `basePath` is `/twitch-overlay` — this is a project Pages site and Next's asset URLs are absolute.
 - Do not "fix" a disconnected admin by opening it in Chrome. Chrome is a different browser; no shared `localStorage` or BroadcastChannel with OBS CEF.
-- Do not add a backend or sound files unless asked.
+- Do not add a backend or sound files unless asked. (The TikTok reader was asked for; see "The hunt".)
 
 ## Architecture
 
@@ -71,6 +71,17 @@ admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay 
 `src/overlay/cards/` — a rotating 320×176 card on the HUD that asks for subs. The dock owns the library (`rawad-cards`) and sends it whole as `cards`; `card.show` forces one card up for a full turn, `card.next` skips. `rotation.ts` is pure: a card shows when every condition it sets holds (lab kind, weekdays, date range, Eastern). Lab nights come from the dock's lab for today, else the standing schedule (play Mon/Thu, dev Wed).
 
 Images are references, never inline data: `lib:<name>` (shipped in `public/cards/`; the repo is public, so only art Rawad owns goes there), `up:<id>` (dock uploads, shrunk to 480px WebP and kept in **IndexedDB** `rawad-cards`, not localStorage, which they would fill), `twitch:sub:<version>` (the channel's sub badges from Helix `chat/badges`, no scope), or an `https://` URL. `validImageSrc` drops anything else. Uploads exist only in the OBS profile, so the dock has a copy/restore backup. No ember on the card: asking for a sub is not a gain.
+
+### The hunt (TikTok LIVE)
+
+`src/tiktok/` is the page, `tiktok/` the local reader that feeds and serves it. Rawad asked for both on 2026-12-28; they are the one exception to "no backend", and nothing in the Twitch overlay depends on them.
+
+- **Not Next.** LIVE Studio's browser is reported to be too old for the bundle, so the page is plain canvas, built by esbuild for `chrome69` when the reader starts. esbuild lowers syntax, not APIs: no `roundRect`, `replaceAll`, `Array.at`. `verify:hunt` checks.
+- **`hunt.ts` is the rules** (pure, tested), `monster.ts` and `scene.ts` only draw it. `TUNING` is set from real LIVE numbers. Geometry is `TIKTOK_STAGE` in `stage.ts`; colours come from `tokens.css`.
+- **Comment text goes to the feed panel only** (`/feed`, Rawad's OBS dock, asked for 2026-12-28), and stays in memory. The hunt page gets a cleaned name and at most a 1 or 2; `verify:hunt` checks. Every name on the hunt page passes `makeNamer` first; the panel shows real names, so never capture it on stream.
+- **Portals stay at two or three a LIVE.** TikTok's monetization guidelines name repeatedly sending viewers off the platform. No copy that begs for likes or gifts, for the same reason.
+- **Never show it, or TikTok chat, on the Twitch video.** The hunt is for the TikTok scene only.
+- The reader listens on 127.0.0.1 and checks Host and Origin. It only reads TikTok.
 
 ### The `beats` array
 

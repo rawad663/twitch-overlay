@@ -13,24 +13,37 @@
     "test:watch": "vitest",
     "verify": "node scripts/verify.mjs",
     "verify:shots": "node scripts/verify.mjs --shots",
+    "verify:hunt": "node scripts/verify-hunt.mjs",
     "verify:follows": "node scripts/verify-follows.mjs",
     "compare": "node scripts/compare.mjs && node scripts/diff-shots.mjs",
+    "tiktok": "tsx tiktok/server.mts",
+    "tiktok:start": "node tiktok/control.mjs start",
+    "tiktok:stop": "node tiktok/control.mjs stop",
+    "tiktok:demo": "tsx tiktok/server.mts --demo",
     "check": "npm run typecheck && npm run lint && npm run test",
     "check:full": "npm run check && npm run build && npm run verify"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "6.0.1",
+    "@fontsource/rajdhani": "6.0.0",
     "next": "16.3.3",
+    "obscenity": "0.4.6",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "tiktok-live-connector": "2.5.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.3.3",
     "playwright": "^1.62.1",
+    "tsx": "4.23.16",
     "typescript": "^5.9.3",
     "vitest": "^4.1.11"
   }

@@ -1,0 +1,614 @@
+/**
+ * Draws one frame of the hunt on the portrait stage. It owns only what is
+ * decoration (particles, floating numbers, hearts); everything that matters is
+ * in `Hunt`. The canvas is transparent: Rawad's camera and game show through.
+ */
+import { TIKTOK_STAGE } from "@/design/stage";
+import type { Cue, Hunt } from "./hunt";
+import { anchor, drawMonster, type Ground } from "./monster";
+
+type G = CanvasRenderingContext2D;
+const TAU = Math.PI * 2;
+const W = TIKTOK_STAGE.w;
+const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = (t: number) => 1 - Math.pow(1 - cl(t), 3);
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+export interface Palette {
+  violet: string;
+  deep: string;
+  rune: string;
+  cream: string;
+  gain: string;
+}
+export interface Layout {
+  cam: number;
+  strip: number;
+  game: number;
+  bar: number;
+}
+
+/** Follower stars sit left of his face, under TikTok's own profile chip. */
+const STAR_SPOTS = [[70, 190], [165, 165], [265, 205], [345, 160], [120, 265], [225, 290], [320, 255], [60, 340], [175, 365], [285, 345], [90, 430], [210, 445]] as const;
+const MOON = { x: 905, y: 285, r: 82 };
+
+interface Bit { x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; c: string }
+
+export class Scene {
+  private bits: Bit[] = [];
+  private floats: { x: number; y: number; t: number; s: string; c: string; px: number }[] = [];
+  private shots: { t: number; text: string; landed: boolean }[] = [];
+  private pills: { t: number; s: string; x: number; y: number }[] = [];
+  private loot: { t: number; s: string; x0: number; x: number; y: number }[] = [];
+  private hearts: { x: number; y: number; t: number; s: number; c: string }[] = [];
+  private smears: { t: number; pts: number[] }[] = [];
+  private owedHearts = 0;
+  private flash = 0;
+  private shake = 0;
+  private T = 0;
+  private dust = Array.from({ length: 26 }, () => ({ x: rnd(0, W), y: rnd(0, 1), r: rnd(1, 2.8), p: rnd(0, 6) }));
+  private d: Ground;
+
+  constructor(private g: G, private c: Palette, private at: Layout, private backdrop: boolean) {
+    this.d = { top: at.cam, y: at.cam + at.strip - 62, bottom: at.cam + at.strip, w: W };
+  }
+
+  /* ── small drawing helpers ── */
+
+  private font(px: number, w = 700, f = "Rajdhani") {
+    this.g.font = `${w} ${px}px "${f}",sans-serif`;
+  }
+  private text(s: string, x: number, y: number, px: number, col: string, al: CanvasTextAlign = "left", max = W - 20, f = "Rajdhani") {
+    const g = this.g;
+    this.font(px, 700, f);
+    g.textAlign = al;
+    g.lineJoin = "round";
+    g.lineWidth = px * 0.16;
+    g.strokeStyle = "rgba(8,4,18,.8)";
+    g.strokeText(s, x, y, max);
+    g.fillStyle = col;
+    g.fillText(s, x, y, max);
+  }
+  /** `roundRect` is too new for LIVE Studio's browser. */
+  private box(x: number, y: number, w: number, h: number, r: number, col: string) {
+    const g = this.g;
+    const q = Math.min(r, w / 2, h / 2);
+    g.beginPath();
+    g.moveTo(x + q, y);
+    g.arcTo(x + w, y, x + w, y + h, q);
+    g.arcTo(x + w, y + h, x, y + h, q);
+    g.arcTo(x, y + h, x, y, q);
+    g.arcTo(x, y, x + w, y, q);
+    g.fillStyle = col;
+    g.fill();
+  }
+  private disc(x: number, y: number, r: number, col: string) {
+    this.g.beginPath();
+    this.g.arc(x, y, Math.max(0, r), 0, TAU);
+    this.g.fillStyle = col;
+    this.g.fill();
+  }
+  private burst(x: number, y: number, n: number, cols: string[], power = 520) {
+    for (let i = 0; i < n && this.bits.length < 260; i++) {
+      const a = rnd(0, TAU);
+      const v = rnd(power * 0.2, power);
+      this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 160, t: 0, life: rnd(0.5, 1.2), r: rnd(4, 12), c: cols[i % cols.length]! });
+    }
+  }
+
+  /* ── one-off moments ── */
+
+  private take(cue: Cue) {
+    const { violet, rune, cream, gain } = this.c;
+    const mid = this.d.y - 85;
+    switch (cue.k) {
+      case "join":
+        this.shots.push({ t: 0, landed: false, text: cue.more ? `${cue.name} and ${cue.more} more entered the hunt` : `${cue.name} entered the hunt` });
+        break;
+      case "hit":
+        this.burst(cue.x, mid, cue.crit || cue.gift ? 26 : 12, cue.gift ? [gain, cream] : [violet, rune, cream]);
+        if (cue.crit || cue.gift) this.shake = 0.4;
+        this.floats.push({ x: cue.x + rnd(-40, 40), y: mid - 80, t: 0, s: `${cue.crit ? "CRIT " : ""}${cue.dmg * 137}`, c: cue.gift ? gain : cue.crit ? "#fff" : rune, px: cue.crit || cue.gift ? 92 : 68 });
+        break;
+      case "miss":
+        this.floats.push({ x: cue.x, y: mid - 120, t: 0, s: "MISS", c: cream, px: 68 });
+        break;
+      case "death":
+        this.shake = 0.6;
+        this.burst(cue.x, mid, cue.boss ? 130 : 80, [violet, rune, cream], 900);
+        break;
+      case "loot":
+        cue.labels.forEach((s, i) => this.loot.push({ t: -i * 0.18, s, x0: cl(cue.x, 100, W - 100), x: [270, 800, 540][i]!, y: this.d.y + [-112, -50, 6][i]! }));
+        break;
+      case "follow":
+        this.flash = 1;
+        this.pills.push({ t: 0, s: `${cue.name} joined the stars`, x: W / 2, y: this.d.top - 70 });
+        break;
+      case "share":
+        this.pills.push({ t: 0, s: `${cue.name} called for backup`, x: W / 2, y: this.d.top - 70 });
+        break;
+      case "likes":
+        this.owedHearts = Math.min(40, this.owedHearts + Math.ceil(Math.min(cue.count, 15)));
+        break;
+      case "slam":
+        this.shake = 0.5;
+        break;
+    }
+  }
+
+  /* ── the frame ── */
+
+  draw(h: Hunt, dt: number) {
+    const g = this.g;
+    this.T += dt;
+    for (const cue of h.cues) this.take(cue);
+    h.cues = [];
+
+    g.clearRect(0, 0, W, TIKTOK_STAGE.h);
+    g.save();
+    if (this.backdrop) this.standIns();
+    if (this.shake > 0) {
+      this.shake = Math.max(0, this.shake - dt);
+      g.translate(rnd(-12, 12) * this.shake, rnd(-12, 12) * this.shake);
+    }
+    this.sky(h);
+    this.stripBack(h);
+    drawMonster(g, h, this.d, this.T);
+    this.barRow(h);
+    this.effects(h, dt);
+    this.bubble(h);
+    this.voteCard(h);
+    g.restore();
+  }
+
+  /** Flat stand-ins for the camera and the game, for testing in a browser. */
+  private standIns() {
+    const g = this.g;
+    const { cam, strip, game } = this.at;
+    g.fillStyle = "#05030a";
+    g.fillRect(0, 0, W, TIKTOK_STAGE.h);
+    g.fillStyle = "#2b2140";
+    g.fillRect(0, 0, W, cam);
+    this.disc(W / 2, cam - 270, 100, "#4a3d66");
+    this.box(W / 2 - 210, cam - 150, 420, 300, 120, "#4a3d66");
+    g.fillStyle = "#26302c";
+    g.fillRect(0, cam + strip, W, game);
+    this.text("Camera", W / 2, cam - 250, 40, "#cbbfe0", "center");
+    this.text("Game", W / 2, cam + strip + game / 2, 40, "#cbbfe0", "center");
+  }
+
+  private sky(h: Hunt) {
+    const g = this.g;
+    const { violet, rune, cream, gain } = this.c;
+    for (const s of this.dust) {
+      g.globalAlpha = 0.3 + 0.3 * Math.sin(this.T * 1.4 + s.p);
+      this.disc((s.x + this.T * 6) % W, 140 + s.y * (this.at.cam - 160), s.r, cream);
+    }
+    g.globalAlpha = 1;
+
+    const n = h.stars.length;
+    if (n) {
+      g.strokeStyle = "rgba(169,123,255,.35)";
+      g.lineWidth = 2;
+      g.beginPath();
+      h.stars.forEach((_, i) => (i ? g.lineTo(STAR_SPOTS[i]![0], STAR_SPOTS[i]![1]) : g.moveTo(STAR_SPOTS[i]![0], STAR_SPOTS[i]![1])));
+      g.stroke();
+      h.stars.forEach((name, i) => {
+        const [x, y] = STAR_SPOTS[i]!;
+        this.disc(x, y, 7 + Math.sin(this.T * 3 + i) * 2, "#fffbf2");
+        // Only the newest names are written out: twelve would bury his face.
+        if (i >= n - 3) this.text(name, x + 14, y + 32, 28, cream);
+      });
+    }
+
+    const { x, y, r } = MOON;
+    const full = h.full > 0;
+    const glow = g.createRadialGradient(x, y, r * 0.7, x, y, r * 2.1);
+    glow.addColorStop(0, full ? "rgba(232,163,61,.55)" : "rgba(122,47,242,.5)");
+    glow.addColorStop(1, "rgba(122,47,242,0)");
+    g.fillStyle = glow;
+    g.fillRect(x - 175, y - 175, 350, 350);
+    this.disc(x, y, r, "#22123f");
+    g.save();
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.clip();
+    const level = y + r - (full ? 1 : h.moon) * r * 2;
+    g.beginPath();
+    g.moveTo(x - r, y + r);
+    for (let i = 0; i <= 20; i++) g.lineTo(x - r + (i * r) / 10, level + (full ? 0 : Math.sin(i * 0.7 + this.T * 3) * 5));
+    g.lineTo(x + r, y + r);
+    g.fillStyle = full ? "#ffe2ad" : "#e9e0ff";
+    g.fill();
+    for (const [a, b, q] of [[-30, -25, 17], [24, 8, 23], [-14, 38, 12], [38, -38, 9]] as const) this.disc(x + a, y + b, q, "rgba(61,15,138,.18)");
+    g.restore();
+    g.beginPath();
+    g.arc(x, y, r + 5, 0, TAU);
+    g.strokeStyle = full ? gain : rune;
+    g.lineWidth = 4;
+    g.stroke();
+    this.text(full ? "Double damage" : "Likes fill the moon", x, y + 130, full ? 42 : 32, cream, "center", 330);
+
+    if (h.curse) this.curse(h);
+    g.strokeStyle = violet;
+    g.lineWidth = 8;
+    g.strokeRect(4, 4, W - 8, this.at.cam - 4);
+  }
+
+  private curse(h: Hunt) {
+    const g = this.g;
+    const c = h.curse!;
+    g.globalAlpha = cl(c.left);
+    if (c.kind === "webs") {
+      g.strokeStyle = "rgba(243,238,228,.75)";
+      g.lineWidth = 4;
+      for (const [x, y, s] of [[0, 130, 1], [W, 130, -1]] as const) {
+        const p = (i: number, q: number, k = 1) => [x + s * Math.cos((i / 10) * Math.PI) * q * k, y + Math.sin((i / 10) * Math.PI) * q * k] as const;
+        g.beginPath();
+        for (let i = 0; i <= 5; i++) {
+          g.moveTo(x, y);
+          g.lineTo(...p(i, 380));
+        }
+        for (let k = 1; k < 6; k++) {
+          g.moveTo(...p(0, k * 70));
+          for (let i = 1; i <= 5; i++) g.quadraticCurveTo(...p(i - 0.5, k * 70, 0.86), ...p(i, k * 70));
+        }
+        g.stroke();
+      }
+      const sx = 290;
+      const sy = 330 + Math.sin(this.T * 1.5) * 70;
+      g.beginPath();
+      g.moveTo(sx, 130);
+      g.lineTo(sx, sy);
+      g.stroke();
+      g.strokeStyle = "#0b0616";
+      g.lineWidth = 7;
+      g.beginPath();
+      for (const s of [-1, 1])
+        for (let k = 0; k < 4; k++) {
+          g.moveTo(sx, sy + 20);
+          g.quadraticCurveTo(sx + s * 50, sy - 20 + k * 18, sx + s * 58, sy + 20 + k * 20);
+        }
+      g.stroke();
+      this.disc(sx, sy + 22, 30, "#0b0616");
+      this.disc(sx - 10, sy + 26, 5, "#fff");
+      this.disc(sx + 10, sy + 26, 5, "#fff");
+    } else {
+      const age = 30 - c.left;
+      g.fillStyle = "rgba(138,53,255,.82)";
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, 150);
+      for (let i = 0; i < 12; i++) {
+        const x = i * 90;
+        const len = 150 + Math.min(age * (14 + ((i * 37) % 23)), 60 + ((i * 71) % 190)) + Math.sin(this.T * 2 + i) * 8;
+        g.lineTo(x + 12, 150);
+        g.lineTo(x + 18, len);
+        g.arc(x + 42, len, 24, Math.PI, 0, true);
+        g.lineTo(x + 72, 150);
+      }
+      g.lineTo(W, 150);
+      g.lineTo(W, 0);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+    if (30 - c.left < 4) this.text("Chat's curse", W / 2, 215, 60, "#fff", "center");
+  }
+
+  private stripBack(h: Hunt) {
+    const g = this.g;
+    const { top, bottom, y } = this.d;
+    const { violet, rune, cream } = this.c;
+    const grad = g.createLinearGradient(0, top, 0, bottom);
+    grad.addColorStop(0, "#12082a");
+    grad.addColorStop(1, "#3d1a7c");
+    g.fillStyle = grad;
+    g.fillRect(0, top, W, bottom - top);
+    for (const [speed, col, tall, wide] of [[6, "#241049", 105, 150], [16, "#190a35", 70, 110]] as const) {
+      g.fillStyle = col;
+      const shift = (this.T * speed) % wide;
+      const first = Math.floor((this.T * speed) / wide);
+      for (let i = -1; i < W / wide + 2; i++) {
+        const x = i * wide - shift;
+        const id = Math.abs(i + first);
+        g.beginPath();
+        g.moveTo(x, y + 8);
+        g.lineTo(x + wide * 0.45, y + 8 - tall - ((id * id * 13) % 37));
+        g.lineTo(x + wide * 0.9, y + 8);
+        g.fill();
+      }
+    }
+    g.fillStyle = "#0c0519";
+    g.beginPath();
+    g.moveTo(0, bottom);
+    for (let x = 0; x <= W; x += 60) g.lineTo(x, y - 4 + Math.sin(x * 0.02) * 7);
+    g.lineTo(W, bottom);
+    g.fill();
+    g.fillStyle = violet;
+    g.fillRect(0, top, W, 4);
+    g.fillRect(0, bottom - 4, W, 4);
+
+    const m = h.monster;
+    if (m && !m.dead) {
+      this.text(m.boss ? "The Boss" : "Gloomhorn", 28, bottom - 14, 40, cream, "left", 180);
+      this.box(220, bottom - 42, 390, 28, 14, "#07030f");
+      const w = 386 * cl(m.hp / m.max);
+      if (w > 4) this.box(222, bottom - 40, w, 24, 12, rune);
+      this.text("Type anything to shoot it", W - 28, bottom - 14, 40, "#fff", "right", 410);
+    }
+  }
+
+  private barRow(h: Hunt) {
+    const y = this.d.bottom + this.at.game;
+    const g = this.g;
+    g.fillStyle = this.c.violet;
+    g.fillRect(0, y, W, this.at.bar);
+    this.text(h.followers === null ? "Follow and join the stars" : `${h.followers.toLocaleString("en-US")} followers`, 30, y + 57, 50, "#fff", "left", 520);
+    this.text(h.lastKill || "No kills yet", W - 30, y + 55, 38, this.c.cream, "right", 470);
+  }
+
+  private bubble(h: Hunt) {
+    const b = h.bubble;
+    const m = h.monster;
+    if (!b || !m || m.dead) return;
+    const g = this.g;
+    const a = anchor(m, this.d);
+    this.font(46);
+    const w = Math.min(980, g.measureText(b.text).width + 52);
+    const cx = m.act === "corner" ? m.x : a.x;
+    const x = cl(cx - w / 2, 16, W - 16 - w);
+    const y = a.head - 96;
+    const k = ease(b.t * 6);
+    g.globalAlpha = cl((b.dur - b.t) * 5);
+    g.save();
+    const tip = cl(cx, x + 40, x + w - 40);
+    g.translate(tip, y + 96);
+    g.scale(k, k);
+    g.translate(-tip, -y - 96);
+    this.box(x, y, w, 74, 20, this.c.cream);
+    g.beginPath();
+    g.moveTo(tip - 18, y + 70);
+    g.lineTo(tip, y + 98);
+    g.lineTo(tip + 18, y + 70);
+    g.fill();
+    g.fillStyle = "#1d0b43";
+    g.textAlign = "left";
+    this.font(46);
+    g.fillText(b.text, x + 26, y + 52, w - 52);
+    g.restore();
+    g.globalAlpha = 1;
+  }
+
+  private voteCard(h: Hunt) {
+    const v = h.vote;
+    if (!v) return;
+    const g = this.g;
+    const { violet, cream } = this.c;
+    // Top of the game: over the camera it would cover his face, over the strip the monster.
+    const y = this.d.bottom + 14;
+    const bet = v.kind === "bet";
+    if (v.phase === "result") {
+      this.box(20, y, W - 40, 96, 20, violet);
+      this.text(v.result, W / 2, y + 64, 50, "#fff", "center", W - 90);
+      return;
+    }
+    if (v.phase === "locked") {
+      this.box(20, y, W - 40, 62, 18, "rgba(10,6,18,.85)");
+      this.text(`Bets are in:  ${v.a} he lives,  ${v.b} he dies`, W / 2, y + 44, 40, cream, "center", W - 90);
+      return;
+    }
+    const left = Math.ceil((bet ? 30 : 25) - v.p);
+    this.box(20, y, W - 40, 150, 20, "rgba(10,6,18,.9)");
+    this.text(bet ? "Next boss: does he survive?" : "Curse him! Pick one", 44, y + 56, 48, "#fff", "left", 820);
+    this.text(`${left}s`, W - 44, y + 56, 48, cream, "right");
+    const w = (W - 80) * cl((v.a + 1) / (v.a + v.b + 2), 0.3, 0.7);
+    this.box(34, y + 76, w, 60, 12, violet);
+    this.box(46 + w, y + 76, W - 80 - w, 60, 12, "#a3425a");
+    g.globalAlpha = 1;
+    this.text(`Type 1: ${bet ? "lives" : "cobwebs"}  ${v.a}`, 54, y + 120, 42, "#fff", "left", w - 40);
+    this.text(`${v.b}  Type 2: ${bet ? "dies" : "slime"}`, W - 54, y + 120, 42, "#fff", "right", W - 120 - w);
+  }
+
+  private effects(h: Hunt, dt: number) {
+    const g = this.g;
+    const { violet, rune, cream, gain, deep } = this.c;
+    const d = this.d;
+    const m = h.monster;
+
+    // Slobber left on the glass after a lick.
+    if (m?.act === "lick" && m.t > 1 && m.t < 4.3) {
+      const s = this.smears[this.smears.length - 1];
+      const x = d.w / 2 + Math.sin((m.t - 1) * 2.6) * 170;
+      const y = d.bottom - 38 + Math.sin(m.t * 5) * 8;
+      if (!s || m.t - dt <= 1) this.smears.push({ t: 0, pts: [x, y] });
+      else s.pts.push(x, y);
+    }
+    this.smears = this.smears.filter((s) => (s.t += dt) < 6);
+    for (const s of this.smears) {
+      if (s.pts.length < 4) continue;
+      g.globalAlpha = 0.3 * cl((6 - s.t) / 2);
+      g.strokeStyle = "#d9f2ff";
+      g.lineWidth = 46;
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      g.beginPath();
+      for (let i = 0; i < s.pts.length; i += 2) g.lineTo(s.pts[i]!, s.pts[i + 1]!);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+
+    this.shots = this.shots.filter((s) => (s.t += dt) < 1);
+    for (const s of this.shots) {
+      const p = ease(s.t);
+      const x = 1100 - p * 820;
+      const y = 150 + p * (d.top - 90);
+      const tail = g.createLinearGradient(x + 260, y - 174, x, y);
+      tail.addColorStop(0, "rgba(169,123,255,0)");
+      tail.addColorStop(1, "#fff");
+      g.strokeStyle = tail;
+      g.lineWidth = 12;
+      g.lineCap = "round";
+      g.beginPath();
+      g.moveTo(x + 260, y - 174);
+      g.lineTo(x, y);
+      g.stroke();
+      this.disc(x, y, 16, "#fff");
+      if (s.t > 0.8 && !s.landed) {
+        s.landed = true;
+        this.burst(x, y, 18, [cream, rune]);
+        this.pills.push({ t: 0, s: s.text, x: 300, y: d.top - 14 });
+      }
+    }
+
+    this.pills = this.pills.filter((p) => (p.t += dt) < 3.2);
+    this.pills.forEach((p, i) => {
+      const k = ease(p.t * 4);
+      this.font(48);
+      const w = Math.min(W - 40, g.measureText(p.s).width + 60);
+      g.globalAlpha = cl((3.2 - p.t) * 3);
+      g.save();
+      g.translate(cl(p.x, w / 2 + 16, W - 16 - w / 2), p.y - (this.pills.length - 1 - i) * 84);
+      g.scale(k, k);
+      this.box(-w / 2, -40, w, 74, 37, violet);
+      g.textAlign = "center";
+      g.fillStyle = "#fff";
+      this.font(48);
+      g.fillText(p.s, 0, 13, w - 50);
+      g.restore();
+      g.globalAlpha = 1;
+    });
+
+    for (const a of h.arrows) {
+      const to = m ? anchor(m, d) : { x: W / 2, y: d.y - 75 };
+      const s = a.from === "left" ? 1 : -1;
+      const x0 = s > 0 ? -60 : W + 60;
+      const p = cl(a.t);
+      const y0 = d.y - 75;
+      const x = x0 + (to.x - x0) * p;
+      const y = y0 + (to.y - y0) * p - Math.sin(p * Math.PI) * 95;
+      const col = a.gift ? gain : cream;
+      g.save();
+      g.translate(x, y);
+      g.scale(s, 1);
+      g.rotate(-Math.cos(p * Math.PI) * 0.5);
+      g.lineCap = "round";
+      g.strokeStyle = a.gift ? "rgba(232,163,61,.6)" : "rgba(169,123,255,.6)";
+      g.lineWidth = a.gift ? 34 : 20;
+      g.beginPath();
+      g.moveTo(-170, 0);
+      g.lineTo(-20, 0);
+      g.stroke();
+      g.strokeStyle = col;
+      g.lineWidth = 9;
+      g.beginPath();
+      g.moveTo(-100, 0);
+      g.lineTo(20, 0);
+      g.stroke();
+      g.fillStyle = "#fff";
+      g.beginPath();
+      g.moveTo(54, 0);
+      g.lineTo(12, -20);
+      g.lineTo(12, 20);
+      g.fill();
+      g.restore();
+      this.text(a.name, cl(x - s * 70, 130, W - 130), y - 38, 52, "#fff", "center", 420);
+    }
+
+    this.bits = this.bits.filter((b) => (b.t += dt) < b.life);
+    for (const b of this.bits) {
+      b.vy += 900 * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      g.globalAlpha = 1 - b.t / b.life;
+      this.disc(b.x, b.y, b.r, b.c);
+    }
+    g.globalAlpha = 1;
+
+    this.floats = this.floats.filter((f) => (f.t += dt) < 1.3);
+    for (const f of this.floats) {
+      g.globalAlpha = cl((1.3 - f.t) * 3);
+      this.text(f.s, cl(f.x, 180, W - 180), f.y - ease(f.t) * 110, f.px, f.c, "center", 500, "Barlow Condensed");
+    }
+    g.globalAlpha = 1;
+
+    this.loot = this.loot.filter((l) => (l.t += dt) < 5.2);
+    for (const l of this.loot) {
+      if (l.t < 0) continue;
+      const p = ease(l.t * 2);
+      this.font(42);
+      const w = Math.min(520, g.measureText(l.s).width + 36);
+      const x = cl(l.x0 + (l.x - l.x0) * p, w / 2 + 10, W - 10 - w / 2);
+      const y = l.y - Math.sin(p * Math.PI) * 150;
+      g.globalAlpha = cl((5.2 - l.t) * 3);
+      const beam = g.createLinearGradient(0, y - 230, 0, y);
+      beam.addColorStop(0, "rgba(169,123,255,0)");
+      beam.addColorStop(1, "rgba(200,170,255,.75)");
+      g.fillStyle = beam;
+      g.fillRect(x - 7, y - 230, 14, 230);
+      g.fillStyle = "#0a0612";
+      g.fillRect(x - w / 2, y - 30, w, 56);
+      g.strokeStyle = rune;
+      g.lineWidth = 3;
+      g.strokeRect(x - w / 2, y - 30, w, 56);
+      g.fillStyle = cream;
+      g.textAlign = "center";
+      g.fillText(l.s, x, y + 13, w - 24);
+    }
+    g.globalAlpha = 1;
+
+    if (h.portal > 0) {
+      const k = ease((14 - h.portal) * 1.5) * cl(h.portal * 2);
+      const cy = (d.top + d.bottom) / 2 - 8;
+      g.save();
+      g.translate(150, cy);
+      g.scale(k, k);
+      const rings = ["#fff", "#e0ccff", rune, violet, "#5b22c4", deep];
+      for (let i = 6; i > 0; i--) {
+        g.beginPath();
+        g.ellipse(0, 0, i * 17, i * 18 + Math.sin(this.T * 5 + i) * 4, Math.sin(this.T * 2 + i) * 0.09, 0, TAU);
+        g.fillStyle = rings[i - 1]!;
+        g.fill();
+      }
+      g.restore();
+      g.globalAlpha = k;
+      this.text("The hunt continues on Twitch", 285, cy - 42, 58, "#fff", "left", 770);
+      this.text("rawad663", 285, cy + 32, 74, "#d9c3ff", "left", 770, "Barlow Condensed");
+      this.text(h.settings.portalLine, 285, cy + 88, 44, cream, "left", 770);
+      g.globalAlpha = 1;
+    }
+
+    if (this.owedHearts >= 1 && Math.random() < dt * 22) {
+      this.owedHearts--;
+      this.hearts.push({ x: rnd(900, 1030), y: d.bottom + this.at.game + this.at.bar, t: 0, s: rnd(0.7, 1.3), c: ["#ff5f8f", rune, "#fff"][Math.floor(rnd(0, 3))]! });
+    }
+    // Each like flies up into the moon.
+    this.hearts = this.hearts.filter((q) => (q.t += dt * 0.7) < 1);
+    for (const q of this.hearts) {
+      const p = q.t * q.t;
+      const x = q.x + (MOON.x - q.x) * p + Math.sin(q.t * 9 + q.s * 9) * 24 * (1 - q.t);
+      const y = q.y + (MOON.y - q.y) * p;
+      const s = q.s * (1 - p * 0.6);
+      g.globalAlpha = cl((1 - q.t) * 5);
+      g.save();
+      g.translate(x, y);
+      g.scale(s, s);
+      g.beginPath();
+      g.moveTo(0, 24);
+      g.bezierCurveTo(-52, -10, -24, -44, 0, -18);
+      g.bezierCurveTo(24, -44, 52, -10, 0, 24);
+      g.fillStyle = q.c;
+      g.fill();
+      g.restore();
+    }
+    g.globalAlpha = 1;
+
+    if (this.flash > 0) {
+      this.flash -= dt * 1.1;
+      g.globalAlpha = cl(this.flash);
+      g.strokeStyle = rune;
+      g.lineWidth = 44;
+      g.strokeRect(0, 0, W, d.bottom + this.at.game + this.at.bar);
+      g.globalAlpha = 1;
+    }
+  }
+}
