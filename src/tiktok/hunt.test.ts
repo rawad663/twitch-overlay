@@ -88,18 +88,39 @@ describe("the hunt", () => {
     expect(portals).toBeLessThanOrEqual(3);
   });
 
-  it("runs every taunt on its own and always walks away from it", () => {
+  it("runs every taunt on its own and always settles down after it", () => {
     let i = 1;
     const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
     const seen = new Set<string>();
-    for (let s = 0; s < 1200; s += 0.05) {
+    for (let s = 0; s < 7200; s += 0.05) {
       h.tick(0.05);
       if (h.monster) {
         seen.add(h.monster.act);
-        expect(h.monster.t).toBeLessThan(20);
+        expect(h.monster.t).toBeLessThan(45);
       }
     }
     for (const act of ["tongue", "hide", "corner", "lick", "wiggle", "perch", "sign", "laugh", "dance", "nap"]) expect(seen).toContain(act);
+  });
+
+  it("sits still most of a normal LIVE hour, and still does a bit about every half minute", () => {
+    let i = 7;
+    const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
+    let still = 0;
+    let bits = 0;
+    let was = "";
+    for (let s = 0; s < 3600; s += 0.1) {
+      // The median hour: 146 arrivals and 39 comments.
+      if (Math.round(s * 10) % 247 === 0) h.event({ type: "join", user: `V${Math.round(s)}` });
+      if (Math.round(s * 10) % 923 === 0) h.event({ type: "comment", user: "Sam" });
+      h.tick(0.1);
+      h.cues = [];
+      const act = h.monster?.act ?? "";
+      if (act === "rest" || act === "nap" || !h.monster || h.monster.dead) still++;
+      if (act !== was && act !== "rest" && act !== "walk") bits++;
+      was = act;
+    }
+    expect(still / 36000).toBeGreaterThan(0.7);
+    expect(bits).toBeGreaterThan(90);
   });
 
   it("starts clean when a different LIVE begins", () => {

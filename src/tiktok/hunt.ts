@@ -23,7 +23,14 @@ export const TUNING = {
   bossEvery: 100 * 60,
   /** A boss nobody can kill leaves through the portal anyway. */
   bossStays: 12 * 60,
-  calloutGap: 20,
+  calloutGap: 45,
+  /** He sits still between bits. Constant movement pulled eyes off Rawad and the game (2026-12-28). */
+  bitEvery: [24, 38],
+  /** The bits that cross the strip or leave it. */
+  bigBitGap: 100,
+  /** Pixels a second. */
+  walk: 110,
+  moonWalk: 190,
   napAfter: 150,
   portalSeconds: 14,
   voteSeconds: { bet: 30, curse: 25 },
@@ -61,11 +68,11 @@ export interface Monster {
   max: number;
   x: number;
   dir: 1 | -1;
-  act: Act | "walk";
+  act: Act | "walk" | "rest";
   /** Seconds into the act, and how long it lasts. */
   t: number;
   dur: number;
-  /** Where a hiding monster comes up again. */
+  /** Where he is walking to, or where a hiding monster comes up again. */
   toX: number;
   sign: string;
   sinceHit: number;
@@ -105,8 +112,9 @@ const ACT_SECONDS: Record<Act, number> = {
   dodge: 1.3,
 };
 
-/** What it picks from when left alone. The close-up and the tongue come up most: they are what stops a thumb. */
-const BAG: readonly Act[] = ["tongue", "tongue", "lick", "lick", "hide", "hide", "corner", "wiggle", "perch", "sign", "laugh", "dance"];
+/** What it picks from when left alone. */
+const BAG: readonly Act[] = ["tongue", "tongue", "sign", "sign", "laugh", "wiggle", "hide", "dance", "corner", "perch", "lick"];
+const BIG: readonly Act[] = ["hide", "dance", "corner", "perch", "lick"];
 
 const W = TIKTOK_STAGE.w;
 const LEFT = 150;
@@ -139,6 +147,8 @@ export class Hunt {
   private lastComment = 0;
   private lastCallout = -99;
   private recent: Act[] = [];
+  private nextBit = 12;
+  private lastBig = -99;
   private damageBy = new Map<string, number>();
   private lastShot = new Map<string, number>();
   private voters = new Set<string>();
@@ -193,7 +203,7 @@ export class Hunt {
     if (!gift && last !== undefined && this.time - last < TUNING.sameViewerGap) return;
     this.lastShot.set(name, this.time);
     // A first shot always lands: missing is only funny to someone who has hit it before.
-    const dodged = !gift && last !== undefined && m.act === "walk" && this.rnd() < TUNING.dodgeChance;
+    const dodged = !gift && last !== undefined && (m.act === "walk" || m.act === "rest") && this.rnd() < TUNING.dodgeChance;
     const crit = !dodged && !gift && this.rnd() < TUNING.critChance;
     const dmg = (gift ? 3 : crit ? 2 : 1) * (this.full > 0 ? 2 : 1);
     this.arrows.push({ name, t: 0, from: m.x > W / 2 ? "left" : "right", gift, dmg, crit, dodged });
@@ -215,7 +225,7 @@ export class Hunt {
     this.cues.push({ k: "hit", x: m.x, dmg: a.dmg, crit: a.crit, gift: a.gift });
     if (m.hp <= 0) return this.die(a.name);
     const lines = was === "nap" ? WOKEN : was === "hide" || was === "corner" ? FOUND : a.crit || a.gift ? HURT_CRIT : HURT;
-    if (was !== "walk") this.walk();
+    if (was !== "walk" && was !== "rest") this.settle();
     this.say(this.pick(lines), a.name, 2.2);
   }
 
@@ -332,7 +342,7 @@ export class Hunt {
   spawn(boss: boolean) {
     const right = this.rnd() < 0.5;
     const hp = boss ? TUNING.bossHp : TUNING.hp;
-    this.monster = { boss, hp, max: hp, x: right ? W + 170 : -170, dir: right ? -1 : 1, act: "walk", t: 0, dur: 3.5, toX: W / 2, sign: "", sinceHit: 99, dead: 0 };
+    this.monster = { boss, hp, max: hp, x: right ? W + 170 : -170, dir: right ? -1 : 1, act: "walk", t: 0, dur: 0, toX: right ? RIGHT - 80 : LEFT + 80, sign: "", sinceHit: 99, dead: 0 };
     this.damageBy.clear();
     this.arrows = [];
     this.bubble = null;
@@ -355,11 +365,37 @@ export class Hunt {
     const m = this.monster!;
     m.act = "walk";
     m.t = 0;
-    m.dur = 2.5 + this.rnd() * 3;
+    m.dur = 0;
+  }
+
+  /** After anything he does: sit down where he is, or walk back on first. */
+  private settle() {
+    const m = this.monster!;
+    if (this.full > 0) return this.walk();
+    if (m.x < LEFT || m.x > RIGHT) {
+      m.toX = m.x < LEFT ? LEFT + 80 : RIGHT - 80;
+      return this.walk();
+    }
+    m.act = "rest";
+    m.t = 0;
+    m.dur = Math.max(8, this.nextBit - this.time);
+  }
+
+  /** A few steps to a new spot, towards the side with more room. */
+  private stroll() {
+    const m = this.monster!;
+    m.toX = Math.max(LEFT, Math.min(RIGHT, m.x + (m.x < W / 2 ? 1 : -1) * (220 + this.rnd() * 220)));
+    this.walk();
+  }
+
+  private scheduleBit() {
+    const [a, b] = TUNING.bitEvery;
+    this.nextBit = this.time + a + this.rnd() * (b - a);
   }
 
   private nextTaunt(): Act {
-    const fresh = BAG.filter((a) => !this.recent.includes(a));
+    const big = this.time - this.lastBig > TUNING.bigBitGap;
+    const fresh = BAG.filter((a) => !this.recent.includes(a) && (big || !BIG.includes(a)));
     return this.pick(fresh);
   }
 
@@ -369,6 +405,7 @@ export class Hunt {
     m.t = 0;
     m.dur = ACT_SECONDS[act];
     m.toX = LEFT + 60 + this.rnd() * (RIGHT - LEFT - 120);
+    if (BIG.includes(act)) this.lastBig = this.time;
     this.recent = [...this.recent, act].slice(-3);
     if (act === "corner") m.dir = m.x > W / 2 ? 1 : -1;
     if (act === "sign") m.sign = this.rnd() < 0.5 ? (this.hitsToday === 0 ? "0 HITS TODAY. LOL" : `ONLY ${this.hitsToday} HIT${this.hitsToday === 1 ? "" : "S"} TODAY`) : this.pick(SIGNS);
@@ -399,15 +436,26 @@ export class Hunt {
       return;
     }
     if (m.act === "walk") {
-      const speed = this.full > 0 ? 330 : m.boss ? 120 : 170;
-      m.x += m.dir * speed * dt;
-      if (m.x > RIGHT) m.dir = -1;
-      if (m.x < LEFT) m.dir = 1;
-      const onStage = m.x > LEFT && m.x < RIGHT;
-      if (onStage && m.t >= m.dur && this.full <= 0) {
-        if (this.time - this.lastComment > TUNING.napAfter && this.rnd() < 0.25 && !this.recent.includes("nap")) this.start("nap");
-        else this.start(this.nextTaunt());
+      if (this.full > 0) {
+        // Moonstruck, he paces from side to side.
+        m.x += m.dir * TUNING.moonWalk * dt;
+        if (m.x > RIGHT) m.dir = -1;
+        if (m.x < LEFT) m.dir = 1;
+        m.toX = m.x;
+        return;
       }
+      const step = TUNING.walk * dt;
+      if (Math.abs(m.toX - m.x) <= step) return this.settle();
+      m.dir = m.toX > m.x ? 1 : -1;
+      m.x += m.dir * step;
+      return;
+    }
+    if (m.act === "rest") {
+      if (m.t < m.dur) return;
+      this.scheduleBit();
+      if (this.time - this.lastComment > TUNING.napAfter && this.rnd() < 0.25 && !this.recent.includes("nap")) this.start("nap");
+      else if (this.rnd() < 0.3) this.stroll();
+      else this.start(this.nextTaunt());
       return;
     }
     if (m.act === "hide") {
@@ -417,14 +465,13 @@ export class Hunt {
     }
     if (m.act === "corner") {
       const edge = m.dir > 0 ? W + 170 : -170;
-      if (m.t < 1.2) m.x += Math.sign(edge - m.x) * Math.min(Math.abs(edge - m.x), 900 * dt);
+      if (m.t < 1.2) m.x += Math.sign(edge - m.x) * Math.min(Math.abs(edge - m.x), 600 * dt);
       else m.x = edge;
       if (this.crossed(m, 1.8, dt)) this.say(this.pick(LINES.corner), "", 2.2);
     }
     if (m.act === "lick" && this.crossed(m, 0.8, dt)) this.say(this.pick(LINES.lick), "", 2.4);
     if (m.t >= m.dur) {
-      if (m.act === "corner") m.dir = m.x > W / 2 ? -1 : 1;
-      this.walk();
+      this.settle();
     }
   }
 
@@ -435,7 +482,7 @@ export class Hunt {
     this.cues.push({ k: "join", name: first, more: this.waiting.length - 1 });
     this.waiting = [];
     const m = this.monster;
-    const free = m && !m.dead && m.x > LEFT && m.x < RIGHT && (m.act === "walk" || m.act === "sign" || m.act === "dance" || m.act === "laugh");
+    const free = m && !m.dead && m.x > LEFT && m.x < RIGHT && (m.act === "walk" || m.act === "rest" || m.act === "sign" || m.act === "dance" || m.act === "laugh");
     if (free && this.full <= 0 && this.time - this.lastCallout > TUNING.calloutGap) {
       this.lastCallout = this.time;
       this.start("callout", first);

@@ -149,7 +149,7 @@ export class Scene {
     if (this.backdrop) this.standIns();
     if (this.shake > 0) {
       this.shake = Math.max(0, this.shake - dt);
-      g.translate(rnd(-12, 12) * this.shake, rnd(-12, 12) * this.shake);
+      g.translate(rnd(-7, 7) * this.shake, rnd(-7, 7) * this.shake);
     }
     this.sky(h);
     this.stripBack(h);
@@ -304,7 +304,7 @@ export class Scene {
     grad.addColorStop(1, "#3d1a7c");
     g.fillStyle = grad;
     g.fillRect(0, top, W, bottom - top);
-    for (const [speed, col, tall, wide] of [[6, "#241049", 105, 150], [16, "#190a35", 70, 110]] as const) {
+    for (const [speed, col, tall, wide] of [[1, "#241049", 105, 150], [2.5, "#190a35", 70, 110]] as const) {
       g.fillStyle = col;
       const shift = (this.T * speed) % wide;
       const first = Math.floor((this.T * speed) / wide);
