@@ -177,7 +177,7 @@ describe("the hunt", () => {
     for (const act of ["tongue", "hide", "corner", "sneak", "scheme", "chew", "wiggle", "perch", "sign", "laugh", "nap"]) expect(seen).toContain(act);
   });
 
-  it("sits still most of a normal LIVE hour, and does a bit about once a minute", () => {
+  it("sits still most of a normal LIVE hour, and still does a bit about every half minute", () => {
     let i = 7;
     const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
     let still = 0;
@@ -194,9 +194,8 @@ describe("the hunt", () => {
       if (act !== was && act !== "rest" && act !== "walk") bits++;
       was = act;
     }
-    expect(still / 36000).toBeGreaterThan(0.85);
-    expect(bits).toBeGreaterThan(50);
-    expect(bits).toBeLessThan(120);
+    expect(still / 36000).toBeGreaterThan(0.7);
+    expect(bits).toBeGreaterThan(90);
   });
 
   it("starts clean when a different LIVE begins", () => {

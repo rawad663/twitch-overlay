@@ -28,19 +28,19 @@ export const TUNING = {
   bossEvery: 100 * 60,
   /** A boss nobody can kill leaves through the portal anyway. */
   bossStays: 12 * 60,
-  calloutGap: 150,
+  calloutGap: 45,
   /**
    * He sits still between bits: he is a side show for a viewer whose eyes wander,
-   * not the main attraction (Rawad, 2026-12-28). About one bit a minute.
+   * not the main attraction (Rawad, 2026-12-28). Still about 75% of the hour, which he confirmed feels right.
    */
-  bitEvery: [45, 80],
+  bitEvery: [15, 27],
   /** One rest in this many ends in a few steps to a new spot. */
-  strollChance: 0.12,
+  strollChance: 0.3,
   /** He asks for a follow or a share this often, and not at all for a while after getting one. */
   askEvery: [7 * 60, 11 * 60],
   askQuietAfter: 3 * 60,
   /** The bits that leave the strip. */
-  bigBitGap: 300,
+  bigBitGap: 75,
   /** Pixels a second. */
   walk: 110,
   napAfter: 150,
@@ -451,7 +451,7 @@ export class Hunt {
   /** A few steps to a new spot, towards the side with more room. */
   private stroll() {
     const m = this.monster!;
-    m.toX = Math.max(LEFT, Math.min(RIGHT, m.x + (m.x < W / 2 ? 1 : -1) * (130 + this.rnd() * 130)));
+    m.toX = Math.max(LEFT, Math.min(RIGHT, m.x + (m.x < W / 2 ? 1 : -1) * (220 + this.rnd() * 220)));
     this.walk();
   }
 
