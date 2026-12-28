@@ -30,9 +30,13 @@ interface Skin {
   pearl: string;
   cream: string;
   straw: string;
+  light: string;
+  /** How far the cream and straw are lagging behind him. */
+  jx: number;
 }
 
-const LOOKS: Record<Exclude<keyof Skin, "e">, [number, number]> = {
+const LOOKS: Record<Exclude<keyof Skin, "e" | "jx">, [number, number]> = {
+  light: [0xffd9a6, 0x9c63ff],
   body: [0xf9be7c, 0x7a2ff2],
   shade: [0xe39a52, 0x4c17a8],
   ink: [0x4a1a08, 0x14062e],
@@ -40,9 +44,9 @@ const LOOKS: Record<Exclude<keyof Skin, "e">, [number, number]> = {
   cream: [0xfff4e6, 0xb48cff],
   straw: [0xa5d6a0, 0x6dff7a],
 };
-const mix = (a: number, b: number, k: number) => `rgb(${[16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k)).join(",")})`;
+export const mix = (a: number, b: number, k: number, alpha = 1) => `rgba(${[16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k)).join(",")},${alpha})`;
 function skinOf(e: number, hurt: boolean): Skin {
-  const s = { e } as Skin;
+  const s = { e, jx: 0 } as Skin;
   for (const k of Object.keys(LOOKS) as (keyof typeof LOOKS)[]) s[k] = hurt ? "#fff" : mix(LOOKS[k][0], LOOKS[k][1], e);
   return s;
 }
@@ -114,27 +118,37 @@ function arm(g: G, s: Skin, side: 1 | -1, to: [number, number], spread: number) 
 /** Everything but the face. `behind` is the view from the back. */
 function cup(g: G, s: Skin, legs: number, behind = false) {
   for (const [x, up] of [[-34, legs], [34, -legs]] as const) {
-    const y = -10 - Math.max(0, up) * 16;
-    line(g, [x, -26, x, y], 38, s.ink);
-    line(g, [x, -26, x, y], 26, s.shade);
+    const y = -15 - Math.max(0, up) * 15;
+    oval(g, x, y, 25, 15, s.ink);
+    oval(g, x, y - 1, 19, 9.5, s.shade);
   }
   const k = behind ? -1 : 1;
-  // The straw and the whipped cream.
+  // The straw and the whipped cream, which lag a little behind the cup.
+  g.save();
+  g.translate(s.jx * 0.5, -170);
+  g.rotate(s.jx * 0.007);
+  g.translate(0, 170);
   g.save();
   g.translate(k * 42, -196);
-  g.rotate(k * 0.24);
+  g.rotate(k * 0.24 + s.jx * 0.006);
   g.fillStyle = s.ink;
   g.fillRect(-17, -40, 34, 62);
+  oval(g, 0, -40, 17, 7, s.ink);
   g.fillStyle = s.straw;
-  g.fillRect(-11, -34, 22, 56);
+  g.fillRect(-11, -36, 22, 58);
+  oval(g, 0, -38, 11, 4, "rgba(255,255,255,.45)");
   g.fillStyle = "rgba(255,240,150,.75)";
   g.fillRect(-11, -22, 22, 6);
+  g.fillStyle = "rgba(255,255,255,.3)";
+  g.fillRect(-8, -34, 5, 54);
   g.restore();
   const puffs = [[-36, -190, 15], [18, -192, 19], [-10, -199, 23], [2, -220, 14]] as const;
   for (const [x, y, r] of puffs) disc(g, k * x, y, r + 6, s.ink);
   for (const [x, y, r] of puffs) disc(g, k * x, y, r, s.cream);
+  for (const [x, y, r] of puffs) disc(g, k * x - r * 0.3, y - r * 0.35, r * 0.3, "rgba(255,255,255,.55)");
   curve(g, [-22, -190, -24, -206, -10, -216], 3, s.shade);
   curve(g, [6, -186, 8, -204, 2, -212], 3, s.shade);
+  g.restore();
 
   if (s.e > 0) {
     // Horns push out through the rim as he turns.
@@ -142,6 +156,7 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
       const h: [number, number, number, number, number, number] = [d * 62, -178, d * (62 + 30 * s.e), -186 - 12 * s.e, d * (62 + 22 * s.e), -178 - 50 * s.e];
       curve(g, h, 21 * s.e, s.ink);
       curve(g, h, 11 * s.e, CREAM);
+      curve(g, [h[0] + d * 3, h[1], h[2] + d * 3, h[3] + 4, h[4] + d * 2, h[5] + 8], 3 * s.e, "rgba(180,150,120,.6)");
     }
   }
   const body = () => {
@@ -163,25 +178,33 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
   g.strokeStyle = s.ink;
   g.lineWidth = 12;
   g.stroke();
-  g.fillStyle = s.body;
+  const fill = g.createLinearGradient(0, -170, 0, -10);
+  fill.addColorStop(0, s.light);
+  fill.addColorStop(0.5, s.body);
+  fill.addColorStop(1, s.shade);
+  g.fillStyle = fill;
   g.fill();
   g.save();
   body();
   g.clip();
   g.strokeStyle = s.shade;
+  g.globalAlpha *= 0.8;
   g.lineWidth = 16;
   g.beginPath();
   g.moveTo(84, -160);
   g.bezierCurveTo(98, -110, 98, -60, 82, -34);
   g.quadraticCurveTo(50, 0, -40, -8);
   g.stroke();
+  g.globalAlpha /= 0.8;
   if (!behind) {
-    oval(g, -40, -50, 13, 13, s.pearl);
-    oval(g, 40, -50, 13, 13, s.pearl);
-    oval(g, 0, -27, 15, 14, s.pearl);
-    oval(g, -72, -30, 9, 14, s.pearl, -0.3);
-    oval(g, 72, -30, 9, 14, s.pearl, 0.3);
+    for (const [x, y, rx, ry, tilt] of [[-40, -50, 13, 13, 0], [40, -50, 13, 13, 0], [0, -27, 15, 14, 0], [-72, -30, 9, 14, -0.3], [72, -30, 9, 14, 0.3]] as const) {
+      oval(g, x, y, rx, ry, s.pearl, tilt);
+      disc(g, x - rx * 0.3, y - ry * 0.35, rx * 0.26, "rgba(255,255,255,.28)");
+    }
   }
+  // The shine plush fabric never has, and the emotes always do.
+  oval(g, -60, -124, 7, 21, `rgba(255,255,255,${0.42 - 0.2 * s.e})`, 0.16);
+  disc(g, -64, -92, 5, `rgba(255,255,255,${0.36 - 0.18 * s.e})`);
   g.restore();
   // The rim of the cup.
   g.beginPath();
@@ -196,40 +219,60 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
   g.strokeStyle = s.ink;
   g.lineWidth = 11;
   g.stroke();
-  g.fillStyle = s.body;
+  const rim = g.createLinearGradient(0, -190, 0, -152);
+  rim.addColorStop(0, s.light);
+  rim.addColorStop(1, s.body);
+  g.fillStyle = rim;
   g.fill();
+  curve(g, [-58, -177, 0, -186, 58, -177], 4, "rgba(255,255,255,.35)");
 }
 
-function front(g: G, s: Skin, f: Face, T: number) {
+function paint(g: G, s: Skin, f: Face, T: number) {
   const evil = s.e > 0.5;
   cup(g, s, f.legs ?? 0);
   if (s.e < 1) {
     g.save();
     g.globalAlpha *= 1 - s.e;
-    oval(g, -58, -93, 13, 9, "#ff7d8e");
-    oval(g, 58, -93, 13, 9, "#ff7d8e");
+    for (const x of [-58, 58]) {
+      oval(g, x, -93, 13, 9, "#ff7d8e");
+      oval(g, x - 4, -96, 4, 2, "rgba(255,255,255,.6)");
+    }
     g.restore();
   }
 
   const eyes = f.eyes ?? "open";
-  const blink = eyes === "open" && T % 3.7 < 0.12;
+  // A blink closes and opens over a sixth of a second, not in one frame.
+  const phase = (T % 3.7) / 0.17;
+  const lid = eyes === "open" && phase < 1 ? Math.sin(phase * Math.PI) : 0;
   [-37, 37].forEach((x, i) => {
     const y = -119;
-    if (blink || eyes === "shut" || (eyes === "wink" && i === 1)) return curve(g, [x - 18, y, x, y + 15, x + 18, y], 7, s.ink);
+    if (lid > 0.85 || eyes === "shut" || (eyes === "wink" && i === 1)) return curve(g, [x - 18, y, x, y + 15, x + 18, y], 7, s.ink);
     if (eyes === "happy") return curve(g, [x - 18, y + 8, x, y - 20, x + 18, y + 8], 8, s.ink);
     const px = eyes === "crossed" ? (i ? -8 : 8) : (f.lx ?? 0) * 7;
     const py = eyes === "crossed" ? 4 : (f.ly ?? 0) * 7;
-    oval(g, x, y, 24, 27, s.ink);
+    if (evil) disc(g, x, y, 40, "rgba(255,224,138,.16)");
+    g.save();
+    g.translate(x, y);
+    g.scale(1, 1 - lid * 0.9);
+    oval(g, 0, 0, 24, 27, s.ink);
     if (evil) {
-      oval(g, x, y, 19, 22, "#ffe08a");
-      oval(g, x + px, y + py, 6, 15, INK);
-      disc(g, x + px - 7, y - 9, 4, "#fff");
+      const iris = g.createRadialGradient(0, 2, 2, 0, 0, 22);
+      iris.addColorStop(0, "#fff3c4");
+      iris.addColorStop(1, "#ffc94f");
+      g.fillStyle = iris;
+      g.beginPath();
+      g.ellipse(0, 0, 19, 22, 0, 0, TAU);
+      g.fill();
+      oval(g, px, py, 6, 15, INK);
+      disc(g, px - 7, -9, 4, "#fff");
     } else {
-      oval(g, x, y, 20, 23, "#5b2a18");
-      oval(g, x + 4, y + 12, 11, 7, "#a35c38");
-      disc(g, x - 6 + px, y - 9 + py, 8, "#fff");
-      disc(g, x - 9 + px, y + 5 + py, 3.5, "#fff");
+      oval(g, 0, 0, 20, 23, "#5b2a18");
+      oval(g, 3, 11, 12, 8, "#a35c38");
+      disc(g, -6 + px, -9 + py, 8.5, "#fff");
+      disc(g, -9 + px, 6 + py, 3.5, "#fff");
+      disc(g, 8 + px * 0.5, 10 + py * 0.5, 2, "rgba(255,255,255,.7)");
     }
+    g.restore();
   });
   if (evil && eyes !== "shut") {
     line(g, [-66, -152, -18, -136], 11, s.ink);
@@ -266,6 +309,7 @@ function front(g: G, s: Skin, f: Face, T: number) {
     curve(g, [0, y0, sw * 0.2, y0 + len * 0.6, sw, y0 + len], 38, TONGUE_DARK);
     curve(g, [0, y0, sw * 0.2, y0 + len * 0.6, sw, y0 + len], 32, TONGUE);
     curve(g, [0, y0 + 6, sw * 0.2, y0 + len * 0.55, sw * 0.8, y0 + len * 0.8], 5, TONGUE_DARK);
+    curve(g, [-8, y0 + 4, -8 + sw * 0.2, y0 + len * 0.4, -6 + sw * 0.6, y0 + len * 0.6], 4, "rgba(255,255,255,.35)");
   }
   const l = f.l ?? [-104, -44];
   const r = f.r ?? [104, -44];
@@ -278,11 +322,28 @@ function front(g: G, s: Skin, f: Face, T: number) {
     }
 }
 
-function back(g: G, s: Skin, T: number) {
+function paintBack(g: G, s: Skin, T: number) {
   cup(g, s, Math.sin(T * 8), true);
   // The painted target. He is asking for it.
   for (const [r, c] of [[42, "#fff"], [31, "#a3425a"], [20, "#fff"], [9, "#a3425a"]] as const) disc(g, 0, -82, r, c);
 }
+
+/**
+ * What is on screen is never the pose an act asks for, but one that is always
+ * gliding towards it. That is what joins one act to the next, and it gives him
+ * weight: a squash when he lands or is hit, and cream that lags behind.
+ */
+const rig = {
+  m: null as Monster | null,
+  act: "",
+  T: 0,
+  x: 0, y: 0, sx: 1, sy: 1, tilt: 0, size: 1,
+  lx: 0, ly: 0, tongue: 0, swing: 0, lX: -104, lY: -44, rX: 104, rY: -44, fingers: 0, cover: 0, legs: 0,
+  /** The squash spring, and the cream's. */
+  q: 0, qv: 0, jx: 0, jv: 0,
+  air: 0,
+  hit: 99,
+};
 
 export interface Ground {
   /** Bottom edge of the camera, which is the top of the strip. */
@@ -306,9 +367,10 @@ export function anchor(m: Monster, d: Ground): { x: number; y: number; head: num
   return { x, y: d.y - 75, head: d.y - 242 * s };
 }
 
-export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
+/** Draws him, and says where he just landed, if he did. */
+export function drawMonster(g: G, h: Hunt, d: Ground, T: number): { landed: number } | null {
   const m = h.monster;
-  if (!m || m.dead > 0.35) return;
+  if (!m || m.dead > 0.35) return null;
   const hurt = m.sinceHit < 0.12;
   const t = m.t;
   const e = m.act === "turn" ? step(t, 1, 2) : m.act === "cured" ? 1 - step(t, 0.5, 1.4) : m.evil ? 1 : 0;
@@ -316,22 +378,13 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
   const size = (m.boss ? 1 + 0.6 * (m.act === "turn" ? e : 1) : 1) * (1 + m.dead * 1.5);
   const jolt = m.sinceHit < 0.25 ? Math.sin(m.sinceHit * 90) * 12 : 0;
 
-  g.save();
-  g.globalAlpha = 1 - m.dead / 0.35;
-  /** Moves to his feet. `sx` and `sy` stretch him. */
-  const at = (x: number, y: number, sx = 1, sy = 1, tilt = 0) => {
-    g.translate(x + jolt, y);
-    g.rotate(tilt);
-    g.scale(size * sx, size * sy);
-  };
-  const shadow = (x: number, k = 1) => {
-    g.fillStyle = `rgba(0,0,0,${0.4 * k})`;
-    g.beginPath();
-    g.ellipse(x, d.y, 100 * size * k, 12, 0, 0, TAU);
-    g.fill();
-  };
-  /** Turning around: he narrows for a moment, like a paper figure. */
-  const turn = 0.25 + 0.75 * Math.min(step(t, 0, 0.18), step(m.dur - t, 0, 0.18));
+  /** Where the act wants him. */
+  const want = { x: m.x, y: d.y, sx: 1, sy: 1, tilt: 0, face: {} as Face, behind: false, clip: false, shadow: -1, pre: null as (() => void) | null, post: null as (() => void) | null };
+  const at = (x: number, y: number, sx = 1, sy = 1, tilt = 0) => Object.assign(want, { x, y, sx, sy, tilt });
+  const shadow = (_x: number, k = 1) => (want.shadow = k);
+  const front = (_g: G, _s: Skin, f: Face, _T: number) => (want.face = f);
+  const back = (_g: G, _s: Skin, _T: number) => (want.behind = true);
+  const turn = 1;
 
   switch (m.act) {
     case "tongue": {
@@ -409,7 +462,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       shadow(m.x, 1.05);
       at(m.x, d.y + 6 * down, 1 + 0.03 * down, 1 - 0.07 * down, sway * 0.07 * down);
       front(g, skin, { eyes: "happy", mouth: t % 2.4 < 1.2 ? "small" : "grin", legs: Math.sin(T * 4.8), l: [-88, -26], r: [88, -26] }, T);
-      g.fillStyle = CREAM;
+      want.post = () => {
       for (let i = 0; i < 2; i++) {
         const q = (t * 0.42 + i / 2) % 1;
         const x = 92 + q * 46 + Math.sin(q * 9) * 9;
@@ -421,6 +474,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
         line(g, [x + 8, y - 33, x + 20, y - 24], 5, CREAM);
         g.restore();
       }
+      };
       break;
     }
     case "firefly": {
@@ -431,23 +485,21 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       const fx = (Math.sin(t * 1.9) * 120) * (1 - land) + 50 * land + 260 * away;
       const fy = (-232 + Math.sin(t * 3.1) * 26) * (1 - land) - 246 * land - 60 * away;
       shadow(m.x, 1 - hop * 0.3);
-      g.save();
       at(m.x, d.y - hop * 46, 1 - hop * 0.03, 1 + hop * 0.06, cl(fx / 1400, -0.06, 0.06));
       const reach = hop > 0.1 ? 1 : 0;
       front(g, skin, { lx: cl(fx / 90, -1, 1), ly: -1, eyes: t > 4.2 && t < 6 ? "happy" : "open", mouth: hop > 0.1 || t > 4.2 ? "open" : "grin", l: [-104 + 14 * reach, -44 - 120 * reach], r: [104 - 14 * reach, -44 - 120 * reach] }, T);
-      g.restore();
-      at(m.x, d.y);
-      const glow = 0.65 + 0.35 * Math.sin(T * 5);
-      g.globalAlpha *= 1 - away;
-      disc(g, fx, fy, 26, `rgba(255,226,120,${0.22 * glow})`);
-      disc(g, fx, fy, 15, `rgba(255,226,120,${0.4 * glow})`);
-      disc(g, fx, fy, 6, "#fff6c8");
+      want.post = () => {
+        const glow = 0.65 + 0.35 * Math.sin(T * 5);
+        const y = fy + hop * 46 * (1 - land);
+        g.globalAlpha *= 1 - away;
+        disc(g, fx, y, 30, `rgba(255,226,120,${0.16 * glow})`);
+        disc(g, fx, y, 16, `rgba(255,226,120,${0.4 * glow})`);
+        disc(g, fx, y, 6, "#fff6c8");
+      };
       break;
     }
     case "hide": {
-      g.beginPath();
-      g.rect(0, 0, d.w, d.y + 4);
-      g.clip();
+      want.clip = true;
       const tall = 225 * size;
       const down = t < 0.6 ? step(t, 0.05, 0.5) : t < 4.8 ? 1 - 0.55 * step(t, 1.1, 1.35) * (1 - step(t, 2.1, 2.3)) - 0.6 * step(t, 2.9, 3.15) * (1 - step(t, 3.9, 4.1)) : 0;
       const leap = t > 4.8 ? Math.sin(cl((t - 4.8) / 0.55) * Math.PI) * 85 : 0;
@@ -494,6 +546,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       shadow(m.x);
       const half = 235;
       at(cl(m.x, half * size + 10, d.w - half * size - 10), d.y, turn, 1, 0.03 * Math.sin(T * 5));
+      want.pre = () => {
       g.save();
       g.translate(0, -262 * up - 30 * (1 - up));
       g.scale(1, Math.max(0.05, up));
@@ -507,6 +560,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       g.textAlign = "center";
       g.fillText(m.sign, 0, 16, half * 2 - 40);
       g.restore();
+      };
       front(g, skin, { mouth: "grin", eyes: "open", l: [-70, -205 * up - 40 * (1 - up)], r: [70, -205 * up - 40 * (1 - up)], lx: Math.sin(T * 1.7) * 0.6 }, T);
       break;
     }
@@ -529,6 +583,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       shadow(m.x, 1.1);
       at(m.x, d.y, 1.14 + breath * 0.03, 0.72 + breath * 0.05);
       front(g, skin, { eyes: "shut", mouth: "small", l: [-60, -30], r: [60, -30] }, T);
+      want.post = () => {
       disc(g, 26, -74, 11 + (breath + 1) * 11, "rgba(200,225,255,.55)");
       g.fillStyle = CREAM;
       g.textAlign = "center";
@@ -538,6 +593,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
         g.font = `700 ${34 + q * 40}px "Barlow Condensed",sans-serif`;
         g.fillText("Z", 70 + q * 80, -160 - q * 110);
       }
+      };
       break;
     }
     case "dodge": {
@@ -570,6 +626,42 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       }
       break;
     }
+    case "ask": {
+      if (m.evil) {
+        // Arms crossed, looking away, then a side-eye to check it worked.
+        const peek = t > 2.2 && t < 4.2;
+        shadow(m.x);
+        at(m.x, d.y, 1.02, 0.97, -0.05);
+        front(g, skin, { lx: peek ? 0 : -1, ly: peek ? 0.3 : -0.4, mouth: peek ? "grin" : "small", l: [34, -62], r: [-34, -70] }, T);
+      } else if (m.sign === "share") {
+        // Hands cupped to his mouth, calling out.
+        const call = 1 + 0.03 * Math.sin(T * 6);
+        shadow(m.x);
+        at(m.x, d.y, call, 1.03, 0.03 * Math.sin(T * 2));
+        front(g, skin, { mouth: "open", eyes: t % 2.4 > 1.6 ? "happy" : "open", l: [-58, -96], r: [58, -96] }, T);
+      } else {
+        // Up on his toes, pointing at the stars.
+        const hop = Math.sin(cl(t / 0.5) * Math.PI);
+        shadow(m.x, 1 - hop * 0.2);
+        at(m.x, d.y - hop * 26, 1, 1.03, -0.05);
+        front(g, skin, { lx: t < 2.4 ? -0.8 : 0, ly: t < 2.4 ? -1 : 0, eyes: t > 3.2 ? "happy" : "open", mouth: "open", l: [-128 + Math.sin(T * 5) * 5, -178] }, T);
+      }
+      break;
+    }
+    case "react": {
+      if (m.evil) {
+        // He slumps, then glares.
+        shadow(m.x);
+        at(m.x, d.y, 1.05, t < 1.6 ? 0.86 : 0.96, t < 1.6 ? 0.06 : 0);
+        front(g, skin, t < 1.6 ? { eyes: "shut", mouth: "small", l: [-96, -24], r: [96, -24] } : { ly: 0.4, mouth: "small", l: [34, -62], r: [-34, -70] }, T);
+      } else {
+        const hop = t < 1.4 ? Math.abs(Math.sin((t / 1.4) * Math.PI * 3)) : 0;
+        shadow(m.x, 1 - hop * 0.25);
+        at(m.x, d.y - hop * 38, 1, 1 + hop * 0.05, 0.05 * Math.sin(T * 4));
+        front(g, skin, { eyes: "happy", mouth: "open", l: [-118, -168], r: [118, -168] }, T);
+      }
+      break;
+    }
     case "wave": {
       const up = step(t, 0.1, 0.4) * step(m.dur - t, 0, 0.3);
       shadow(m.x);
@@ -591,7 +683,7 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       const fear = step(t, 0.2, 1.9) * (t < 1.9 ? 1 : 0);
       const pop = t > 1.9 ? Math.sin(cl((t - 1.9) / 0.5) * Math.PI) : 0;
       shadow(m.x);
-      at(m.x + Math.sin(T * 34) * 5 * fear, d.y, 1 - fear * 0.05 + pop * 0.14, 1 + fear * 0.04 + pop * 0.14);
+      at(m.x + Math.sin(T * 30) * 9 * fear, d.y, 1 - fear * 0.05 + pop * 0.14, 1 + fear * 0.04 + pop * 0.14);
       front(g, skin, t < 1.9 ? { eyes: t < 1 ? "open" : "shut", ly: -1, mouth: "small", l: [-46, -52], r: [46, -52] } : { mouth: "open", l: [-116, -160], r: [116, -160], fingers: Math.sin(T * 6) * 0.2 }, T);
       break;
     }
@@ -620,5 +712,81 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number) {
       }
     }
   }
+
+  /* ── glide towards it ── */
+  const r = rig;
+  const f = want.face;
+  const fresh = r.m !== m;
+  const dt = fresh ? 0 : cl(T - r.T, 0, 0.1);
+  r.T = T;
+  r.m = m;
+  const k = (rate: number) => (fresh ? 1 : 1 - Math.exp(-dt * rate));
+  const was = { x: r.x, air: r.air };
+  const to = (key: "x" | "y" | "sx" | "sy" | "tilt" | "size" | "lx" | "ly" | "tongue" | "swing" | "lX" | "lY" | "rX" | "rY" | "fingers" | "cover" | "legs", v: number, rate: number) => (r[key] += (v - r[key]) * k(rate));
+  to("x", want.x, 22);
+  to("y", want.y, 22);
+  to("sx", want.sx, 18);
+  to("sy", want.sy, 18);
+  to("tilt", want.tilt, 16);
+  to("size", size, 9);
+  to("lx", f.lx ?? 0, 14);
+  to("ly", f.ly ?? 0, 14);
+  to("tongue", f.tongue ?? 0, 16);
+  to("swing", f.swing ?? 0, 30);
+  to("lX", (f.l ?? [-104, -44])[0], 17);
+  to("lY", (f.l ?? [-104, -44])[1], 17);
+  to("rX", (f.r ?? [104, -44])[0], 17);
+  to("rY", (f.r ?? [104, -44])[1], 17);
+  to("fingers", f.fingers ?? 0, 30);
+  to("cover", f.cover ?? 0, 20);
+  to("legs", f.legs ?? 0, 30);
+
+  // Weight: a squash on landing, on a hit and at the start of anything new.
+  r.air = d.y - r.y;
+  const landed = !fresh && !want.clip && was.air > 9 && r.air <= 9 && r.air > -20;
+  if (landed) r.qv -= 1.5 + Math.min(1.2, was.air / 60);
+  if (!fresh && r.act !== m.act && m.act !== "rest" && m.act !== "walk") r.qv -= 0.9;
+  if (m.sinceHit < r.hit) r.qv -= 2.2;
+  r.hit = m.sinceHit;
+  r.act = m.act;
+  r.qv += (-190 * r.q - 13 * r.qv) * dt;
+  r.q = cl(r.q + r.qv * dt, -0.22, 0.22);
+  const vx = dt > 0 ? cl((r.x - was.x) / dt, -700, 700) : 0;
+  r.jv += ((-vx * 0.022 - r.tilt * 26 - r.jx) * 150 - r.jv * 11) * dt;
+  r.jx = cl(r.jx + r.jv * dt, -16, 16);
+  if (fresh) Object.assign(r, { q: 0, qv: 0, jx: 0, jv: 0 });
+  skin.jx = r.jx;
+
+  /* ── and draw him there ── */
+  g.save();
+  g.globalAlpha = 1 - m.dead / 0.35;
+  if (want.shadow >= 0) {
+    // Smaller and fainter the higher he is.
+    const high = cl(1 - Math.max(0, r.air) / 260, 0.35, 1) * want.shadow;
+    g.save();
+    g.translate(cl(r.x, 0, d.w), d.y + 2);
+    g.scale(1, 0.13);
+    const soft = g.createRadialGradient(0, 0, 10, 0, 0, 112 * r.size * high);
+    soft.addColorStop(0, `rgba(0,0,0,${0.55 * high})`);
+    soft.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = soft;
+    g.beginPath();
+    g.arc(0, 0, 112 * r.size * high, 0, TAU);
+    g.fill();
+    g.restore();
+  }
+  if (want.clip) {
+    g.beginPath();
+    g.rect(0, 0, d.w, d.y + 4);
+    g.clip();
+  }
+  g.translate(r.x + jolt, r.y);
+  g.rotate(r.tilt);
+  g.scale(r.size * r.sx * (1 - r.q * 0.7), r.size * r.sy * (1 + r.q));
+  want.pre?.();
+  if (want.behind) paintBack(g, skin, T);
+  else paint(g, skin, { ...f, lx: r.lx, ly: r.ly, tongue: r.tongue, swing: r.swing, l: [r.lX, r.lY], r: [r.rX, r.rY], fingers: r.fingers, cover: r.cover, legs: r.legs }, T);
+  want.post?.();
   g.restore();
+  return { landed: landed ? r.x : NaN };
 }

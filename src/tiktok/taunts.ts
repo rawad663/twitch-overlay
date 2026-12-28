@@ -22,6 +22,9 @@ export type Act =
   | "firefly"
   | "eat"
   /** Boba turning evil, and Evil Boba turning back. */
+  /** Asking for a follow or a share, and what he does when he gets one. */
+  | "ask"
+  | "react"
   | "turn"
   | "cured";
 
@@ -45,6 +48,8 @@ export const LINES: Record<Act, readonly string[]> = {
   hum: ["La la laaa...", "Hm hm hmmm..."],
   firefly: ["A friend!", "It likes me!"],
   eat: [],
+  ask: [],
+  react: [],
   turn: ["I'M BAAACK!", "Goodbye, sweet Boba.", "Did you miss me? You should."],
   cured: ["Huh? What did I do?", "Oh no. Was I evil again?", "I had the worst dream."],
 };
@@ -57,6 +62,30 @@ export const KIND: Partial<Record<Act, readonly string[]>> = {
   laugh: ["Hee hee!", "That tickles!"],
   dance: ["Boba dance!", "Wiggle wiggle!"],
   nap: ["Zzz... tapioca... zzz"],
+};
+export type Ask = "follow" | "share";
+type Twin = "evil" | "good";
+/**
+ * Rare, and never for gifts or likes: TikTok counts that as begging. The evil
+ * one dares you not to; the good one just asks.
+ */
+export const ASKS: Record<Twin, Record<Ask, readonly string[]>> = {
+  evil: {
+    follow: ["Don't follow. See if I care.", "Following is for the brave. So not you.", "If you follow, he wins. Don't."],
+    share: ["Don't you dare share this.", "Tell no one what you saw here.", "Keep this LIVE a secret. Please."],
+  },
+  good: {
+    follow: ["Follow and I get a new star!", "Want a star up there? Follow!", "Followers get a spot in the sky."],
+    share: ["Bring a friend? I'll share my pearls.", "Share the LIVE so I can meet more friends!", "More friends, more fun. Share?"],
+  },
+};
+export const ASK_SIGNS: Record<Twin, Record<Ask, readonly string[]>> = {
+  evil: { follow: ["DO NOT FOLLOW", "FOLLOWERS: TOO MANY"], share: ["TELL NO ONE", "SHARING IS BANNED"] },
+  good: { follow: ["FOLLOW = A STAR", "BE MY STAR?"], share: ["BRING A FRIEND", "SHARE = MORE FRIENDS"] },
+};
+export const THANKS: Record<Twin, Record<Ask, readonly string[]>> = {
+  evil: { follow: ["Ugh. {n} followed.", "{n}, I said DON'T.", "Great. Another star. Thanks, {n}."], share: ["{n} told everyone!", "{n}, you snitch!"] },
+  good: { follow: ["{n} is a star now!", "Yay! Thank you, {n}!", "Look up, {n}! That one's you."], share: ["{n} is bringing friends!", "Thank you, {n}!"] },
 };
 export const KIND_SIGNS: readonly string[] = ["HI CHAT", "FREE HUGS", "DRINK WATER", "YOU ARE GREAT"];
 export const FEELING_ODD: readonly string[] = ["The moon looks big tonight...", "My tummy feels weird."];

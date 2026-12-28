@@ -8,6 +8,7 @@
 import { TIKTOK_STAGE } from "@/design/stage";
 import type { Command, HuntEvent, Settings, Snapshot } from "./events";
 import { DEFAULT_SETTINGS } from "./events";
+import { ASKS, ASK_SIGNS, THANKS, type Ask } from "./taunts";
 import { FEELING_ODD, FOUND, HURT, HURT_CRIT, KIND, KIND_SIGNS, LINES, LOOT, SIGNS, WOKEN, type Act } from "./taunts";
 
 export const TUNING = {
@@ -30,6 +31,9 @@ export const TUNING = {
   calloutGap: 45,
   /** He sits still between bits. Constant movement pulled eyes off Rawad and the game (2026-12-28). */
   bitEvery: [15, 27],
+  /** He asks for a follow or a share this often, and not at all for a while after getting one. */
+  askEvery: [7 * 60, 11 * 60],
+  askQuietAfter: 3 * 60,
   /** The bits that leave the strip. */
   bigBitGap: 75,
   /** Pixels a second. */
@@ -120,6 +124,8 @@ const ACT_SECONDS: Record<Act, number> = {
   nap: 14,
   callout: 3.6,
   dodge: 1.3,
+  ask: 5,
+  react: 3,
   wave: 3.2,
   peekaboo: 4.2,
   hum: 7,
@@ -168,6 +174,9 @@ export class Hunt {
   private lastCallout = -99;
   private recent: Act[] = [];
   private nextBit = 12;
+  private nextAsk = 5 * 60;
+  private asks = 0;
+  private lastThanks = -999;
   private lastBig = -99;
   private love = 0;
   private warned = false;
@@ -207,9 +216,11 @@ export class Hunt {
         if (this.followers !== null) this.followers++;
         this.stars = [...this.stars.filter((s) => s !== ev.user), ev.user].slice(-TUNING.maxStars);
         this.cues.push({ k: "follow", name: ev.user });
+        this.thank("follow", ev.user);
         break;
       case "share":
         this.cues.push({ k: "share", name: ev.user });
+        this.thank("share", ev.user);
         break;
       case "followers":
         this.followers = ev.count;
@@ -330,6 +341,9 @@ export class Hunt {
         this.curse = null;
         this.spawn(true);
         break;
+      case "ask":
+        if (this.monster && !this.monster.dead && this.monster.act !== "turn" && this.monster.act !== "cured") this.ask(c.kind);
+        break;
       case "quiet":
         this.quiet = c.on;
         if (c.on) this.bubble = null;
@@ -440,6 +454,31 @@ export class Hunt {
     this.walk();
   }
 
+  /** Two follows for every share, and every other one is a sign instead of a line. */
+  private ask(kind: Ask = this.asks % 3 === 2 ? "share" : "follow") {
+    const m = this.monster!;
+    const twin = m.evil ? "evil" : "good";
+    const [a, b] = TUNING.askEvery;
+    this.nextAsk = this.time + a + this.rnd() * (b - a);
+    if (this.asks++ % 2 === 1) {
+      this.start("sign");
+      m.sign = this.pick(ASK_SIGNS[twin][kind]);
+      return;
+    }
+    this.start("ask");
+    m.sign = kind;
+    this.say(this.pick(ASKS[twin][kind]), "", 4.2);
+  }
+
+  private thank(kind: Ask, name: string) {
+    this.lastThanks = this.time;
+    const m = this.monster;
+    if (!m || m.dead || m.x < LEFT || m.x > RIGHT) return;
+    if (m.act !== "rest" && m.act !== "walk" && m.act !== "hum" && m.act !== "wave" && m.act !== "scheme" && m.act !== "ask") return;
+    this.start("react");
+    this.say(this.pick(THANKS[m.evil ? "evil" : "good"][kind]), name, 2.7);
+  }
+
   private scheduleBit() {
     const [a, b] = TUNING.bitEvery;
     this.nextBit = this.time + a + this.rnd() * (b - a);
@@ -464,7 +503,7 @@ export class Hunt {
     else if (act === "sign") m.sign = this.rnd() < 0.5 ? (this.hitsToday === 0 ? "0 HITS TODAY. LOL" : `ONLY ${this.hitsToday} HIT${this.hitsToday === 1 ? "" : "S"} TODAY`) : this.pick(SIGNS);
     if (act === "sneak") m.dir = m.x < W / 2 ? 1 : -1;
     // These speak at their punchline instead (see tick).
-    if (act !== "sign" && act !== "cured" && act !== "turn" && !(act in PUNCHLINE)) this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
+    if (act !== "sign" && act !== "cured" && act !== "turn" && act !== "ask" && act !== "react" && !(act in PUNCHLINE)) this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
   }
 
   private line(act: Act) {
@@ -503,6 +542,11 @@ export class Hunt {
     if (m.act === "rest") {
       if (m.t < m.dur) return;
       this.scheduleBit();
+      if (this.time >= this.nextAsk) {
+        // Someone just did: asking again right away is how it gets annoying.
+        if (this.time - this.lastThanks < TUNING.askQuietAfter) this.nextAsk = this.time + 120;
+        else return this.ask();
+      }
       if (this.time - this.lastComment > TUNING.napAfter && this.rnd() < 0.25 && !this.recent.includes("nap")) this.start("nap");
       else if (this.rnd() < 0.3) this.stroll();
       else this.start(this.nextTaunt());

@@ -68,6 +68,12 @@ try {
     await take("evil-walk", `${fresh}hunt.monster.toX=930;hunt.walk()`, 1);
     await take("boba-rest", boba, 1);
     await take("boba-walk", `${boba}hunt.monster.toX=930;hunt.walk()`, 1);
+    await take("ask-evil", `${fresh}hunt.ask("follow")`, 3);
+    await take("ask-follow", `${boba}hunt.ask("follow")`, 1.2);
+    await take("ask-share", `${boba}hunt.asks=2;hunt.ask("share")`, 1.2);
+    await take("ask-sign", `${boba}hunt.asks=1;hunt.ask("follow")`, 1.3);
+    await take("thanks", `${boba}hunt.event({type:"follow",user:"Priya"})`, 0.5);
+    await take("thanks-evil", `${fresh}hunt.event=Object.getPrototypeOf(hunt).event;hunt.event({type:"follow",user:"Priya"})`, 2.2);
     await take("sneak-caught", `${fresh}hunt.start("sneak")`, 4);
     await take("firefly-hop", `${boba}hunt.start("firefly")`, 1.8);
     for (const [act, s] of [["wave", 1], ["peekaboo", 0.9], ["hum", 2], ["firefly", 5], ["eat", 1.2], ["callout", 1.2], ["perch", 1.7], ["sign", 1.2], ["dance", 1.2], ["nap", 1.6]]) await take(`boba-${act}`, `${boba}hunt.start("${act}","Priya")`, s);

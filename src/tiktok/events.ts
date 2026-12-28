@@ -19,6 +19,7 @@ export type Command =
   | { cmd: "curse" }
   | { cmd: "boss" }
   | { cmd: "kill" }
+  | { cmd: "ask"; kind?: "follow" | "share" }
   /** Fills the moon, which turns Boba evil. */
   | { cmd: "moon" }
   | { cmd: "portal" }

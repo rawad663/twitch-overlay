@@ -5,13 +5,18 @@
  */
 import { TIKTOK_STAGE } from "@/design/stage";
 import type { Cue, Hunt } from "./hunt";
-import { anchor, drawMonster, type Ground } from "./monster";
+import { anchor, drawMonster, mix, type Ground } from "./monster";
 
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 const W = TIKTOK_STAGE.w;
 const cl = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const ease = (t: number) => 1 - Math.pow(1 - cl(t), 3);
+/** Like `ease`, but it overshoots a little and settles: for things that pop in. */
+const pop = (t: number) => {
+  const k = cl(t) - 1;
+  return 1 + 2.7 * k * k * k + 1.7 * k * k;
+};
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export interface Palette {
@@ -48,6 +53,14 @@ export class Scene {
   private flash = 0;
   private shake = 0;
   private T = 0;
+  private dt = 0;
+  /** 0 while Boba is out, 1 while his twin is. Everything tinted by it changes slowly. */
+  private mood = 1;
+  private moonShown = 0;
+  private hpShown = 1;
+  private hpLag = 1;
+  private rings: { x: number; y: number; t: number; r: number; c: string }[] = [];
+  private motes: { x: number; y: number; t: number; life: number; evil: boolean; s: number }[] = [];
   private dust = Array.from({ length: 26 }, () => ({ x: rnd(0, W), y: rnd(0, 1), r: rnd(1, 2.8), p: rnd(0, 6) }));
   private d: Ground;
 
@@ -108,6 +121,7 @@ export class Scene {
         this.shots.push({ t: 0, landed: false, text: cue.more ? `${cue.name} and ${cue.more} more entered the hunt` : `${cue.name} entered the hunt` });
         break;
       case "hit":
+        this.rings.push({ x: cue.x, y: mid, t: 0, r: cue.crit || cue.gift ? 210 : 140, c: cue.gift ? gain : "#fff" });
         this.burst(cue.x, mid, cue.crit || cue.gift ? 26 : 12, cue.gift ? [gain, cream] : [violet, rune, cream]);
         if (cue.crit || cue.gift) this.shake = 0.4;
         this.floats.push({ x: cue.x + rnd(-40, 40), y: mid - 80, t: 0, s: `${cue.crit ? "CRIT " : ""}${cue.dmg * 137}`, c: cue.gift ? gain : cue.crit ? "#fff" : rune, px: cue.crit || cue.gift ? 92 : 68 });
@@ -124,15 +138,16 @@ export class Scene {
         break;
       case "follow":
         this.flash = 1;
-        this.pills.push({ t: 0, s: `${cue.name} joined the stars`, x: W / 2, y: this.d.top - 70 });
+        this.pills.push({ t: 0, s: `${cue.name} joined the stars`, x: W / 2, y: this.d.top - 215 });
         break;
       case "share":
-        this.pills.push({ t: 0, s: `${cue.name} called for backup`, x: W / 2, y: this.d.top - 70 });
+        this.pills.push({ t: 0, s: `${cue.name} called for backup`, x: W / 2, y: this.d.top - 215 });
         break;
       case "likes":
         this.owedHearts = Math.min(40, this.owedHearts + Math.ceil(Math.min(cue.count, 15)));
         break;
       case "poof":
+        this.rings.push({ x: cue.x, y: mid, t: 0, r: 330, c: cue.evil ? rune : "#ffe2ad" }, { x: cue.x, y: mid, t: -0.12, r: 230, c: "#fff" });
         this.burst(cue.x, mid, 46, cue.evil ? EVIL : SWEET, 620);
         break;
       case "slam":
@@ -156,9 +171,15 @@ export class Scene {
       this.shake = Math.max(0, this.shake - dt);
       g.translate(rnd(-7, 7) * this.shake, rnd(-7, 7) * this.shake);
     }
+    this.dt = dt;
+    const m = h.monster;
+    if (m) this.mood += ((m.evil ? 1 : 0) - this.mood) * (1 - Math.exp(-dt * 1.6));
+    this.moonShown += (h.moon - this.moonShown) * (1 - Math.exp(-dt * 3));
     this.sky(h);
     this.stripBack(h);
-    drawMonster(g, h, this.d, this.T);
+    const mark = drawMonster(g, h, this.d, this.T);
+    // A puff of dust where he lands.
+    if (mark && mark.landed === mark.landed) for (let i = 0; i < 7; i++) this.bits.push({ x: mark.landed + rnd(-70, 70), y: this.d.y + rnd(-4, 4), vx: rnd(-150, 150), vy: rnd(-190, -110), t: 0, life: rnd(0.3, 0.55), r: rnd(4, 9), c: "rgba(214,196,255,.55)" });
     this.barRow(h);
     this.effects(h, dt);
     this.bubble(h);
@@ -218,13 +239,14 @@ export class Scene {
     g.beginPath();
     g.arc(x, y, r, 0, TAU);
     g.clip();
-    const level = y + r - h.moon * r * 2;
+    const level = y + r - this.moonShown * r * 2;
     g.beginPath();
     g.moveTo(x - r, y + r);
     for (let i = 0; i <= 20; i++) g.lineTo(x - r + (i * r) / 10, level + Math.sin(i * 0.7 + this.T * 1.6) * 4);
     g.lineTo(x + r, y + r);
     g.fillStyle = full ? "#ffe2ad" : "#e9e0ff";
     g.fill();
+    this.disc(x - r * 0.35, y - r * 0.4, r * 0.5, "rgba(255,255,255,.07)");
     for (const [a, b, q] of [[-30, -25, 17], [24, 8, 23], [-14, 38, 12], [38, -38, 9]] as const) this.disc(x + a, y + b, q, "rgba(61,15,138,.18)");
     g.restore();
     g.beginPath();
@@ -304,31 +326,59 @@ export class Scene {
     const g = this.g;
     const { top, bottom, y } = this.d;
     const { violet, rune, cream } = this.c;
-    const grad = g.createLinearGradient(0, top, 0, bottom);
-    grad.addColorStop(0, "#12082a");
-    grad.addColorStop(1, "#3d1a7c");
-    g.fillStyle = grad;
+    const mood = this.mood;
+    // Dusk while Boba is out, the dead of night for his twin.
+    const sky = g.createLinearGradient(0, top, 0, bottom);
+    sky.addColorStop(0, mix(0x1d0f45, 0x0a0416, mood));
+    sky.addColorStop(1, mix(0x6a37ad, 0x2c1160, mood));
+    g.fillStyle = sky;
     g.fillRect(0, top, W, bottom - top);
-    for (const [speed, col, tall, wide] of [[1, "#241049", 105, 150], [2.5, "#190a35", 70, 110]] as const) {
-      g.fillStyle = col;
+    const glow = g.createRadialGradient(W / 2, y + 30, 0, W / 2, y + 30, 640);
+    glow.addColorStop(0, mix(0xffa986, 0x7a2ff2, mood, 0.34));
+    glow.addColorStop(1, mix(0xffa986, 0x7a2ff2, mood, 0));
+    g.fillStyle = glow;
+    g.fillRect(0, top, W, bottom - top);
+
+    for (const [speed, tall, wide, good, evil] of [[1, 100, 250, 0x3b1d72, 0x1c0b3d], [2.5, 66, 180, 0x2a1358, 0x12072b]] as const) {
       const shift = (this.T * speed) % wide;
       const first = Math.floor((this.T * speed) / wide);
+      g.fillStyle = mix(good, evil, mood);
+      g.beginPath();
+      g.moveTo(-wide - shift, bottom);
+      g.lineTo(-wide - shift, y + 10);
       for (let i = -1; i < W / wide + 2; i++) {
-        const x = i * wide - shift;
         const id = Math.abs(i + first);
-        g.beginPath();
-        g.moveTo(x, y + 8);
-        g.lineTo(x + wide * 0.45, y + 8 - tall - ((id * id * 13) % 37));
-        g.lineTo(x + wide * 0.9, y + 8);
-        g.fill();
+        g.quadraticCurveTo(i * wide - shift + wide / 2, y + 10 - tall * (1.1 + ((id * id * 13) % 37) / 40), (i + 1) * wide - shift, y + 10);
       }
+      g.lineTo(W + wide, bottom);
+      g.fill();
     }
-    g.fillStyle = "#0c0519";
+    // Fireflies keep Boba company. They leave when he does.
+    for (let i = 0; i < 7 && mood < 0.98; i++) {
+      const x = (((i * 197 + this.T * (i % 2 ? 13 : -9)) % W) + W) % W;
+      const fy = top + 34 + ((i * 71) % 110) + Math.sin(this.T * 1.3 + i) * 14;
+      g.globalAlpha = (1 - mood) * (0.45 + 0.45 * Math.sin(this.T * 2.1 + i * 2));
+      this.disc(x, fy, 11, "rgba(255,236,150,.3)");
+      this.disc(x, fy, 3.5, "#fff3c4");
+    }
+    g.globalAlpha = 1;
+
+    g.fillStyle = mix(0x1a0b38, 0x0b0418, mood);
     g.beginPath();
     g.moveTo(0, bottom);
     for (let x = 0; x <= W; x += 60) g.lineTo(x, y - 4 + Math.sin(x * 0.02) * 7);
     g.lineTo(W, bottom);
     g.fill();
+    g.strokeStyle = mix(0xffc9a8, 0xa97bff, mood, 0.4);
+    g.lineWidth = 3;
+    g.beginPath();
+    for (let x = 0; x <= W; x += 60) g.lineTo(x, y - 4 + Math.sin(x * 0.02) * 7);
+    g.stroke();
+    const mist = g.createLinearGradient(0, y - 70, 0, y + 6);
+    mist.addColorStop(0, mix(0xffd9c2, 0x8a5cff, mood, 0));
+    mist.addColorStop(1, mix(0xffd9c2, 0x8a5cff, mood, 0.16));
+    g.fillStyle = mist;
+    g.fillRect(0, y - 70, W, 76);
     g.fillStyle = violet;
     g.fillRect(0, top, W, 4);
     g.fillRect(0, bottom - 4, W, 4);
@@ -336,10 +386,20 @@ export class Scene {
     const m = h.monster;
     if (m && !m.dead) {
       this.text(!m.evil ? "Boba" : m.boss ? "Big Evil Boba" : "Evil Boba", 28, bottom - 14, 40, cream, "left", 220);
+      // The bar drains smoothly, and a pale chunk shows what the last hit took.
+      const hp = m.evil ? cl(m.hp / m.max) : 0;
+      this.hpShown += (hp - this.hpShown) * (1 - Math.exp(-this.dt * 12));
+      this.hpLag = hp > this.hpLag ? hp : Math.max(hp, this.hpLag - this.dt * 0.22);
       if (m.evil) {
-        this.box(260, bottom - 42, 350, 28, 14, "#07030f");
-        const w = 346 * cl(m.hp / m.max);
-        if (w > 4) this.box(262, bottom - 40, w, 24, 12, rune);
+        this.box(260, bottom - 43, 350, 30, 15, "#07030f");
+        if (this.hpLag > 0.02) this.box(263, bottom - 40, 344 * this.hpLag, 24, 12, "rgba(255,255,255,.75)");
+        if (this.hpShown > 0.02) {
+          const fill = g.createLinearGradient(0, bottom - 40, 0, bottom - 16);
+          fill.addColorStop(0, "#d2b8ff");
+          fill.addColorStop(0.5, rune);
+          fill.addColorStop(1, violet);
+          this.box(263, bottom - 40, 344 * this.hpShown, 24, 12, fill as unknown as string);
+        }
       }
       this.text(m.evil ? "Type anything to save Boba" : "Type anything to feed him", W - 28, bottom - 14, 40, "#fff", "right", 410);
     }
@@ -361,29 +421,33 @@ export class Scene {
     const g = this.g;
     const a = anchor(m, this.d);
     this.font(46);
-    const w = Math.min(980, g.measureText(b.text).width + 52);
+    const w = Math.min(980, g.measureText(b.text).width + 56);
     const cx = m.act === "corner" ? m.x : a.x;
     const x = cl(cx - w / 2, 16, W - 16 - w);
-    const y = a.head - 96;
-    const k = ease(b.t * 6);
-    g.globalAlpha = cl((b.dur - b.t) * 5);
-    g.save();
+    const y = a.head - 100;
     const tip = cl(cx, x + 40, x + w - 40);
-    g.translate(tip, y + 96);
+    const k = pop(b.t * 4.5);
+    g.save();
+    g.globalAlpha = cl((b.dur - b.t) * 5);
+    g.translate(tip, y + 100);
     g.scale(k, k);
-    g.translate(-tip, -y - 96);
-    this.box(x, y, w, 74, 20, this.c.cream);
-    g.beginPath();
-    g.moveTo(tip - 18, y + 70);
-    g.lineTo(tip, y + 98);
-    g.lineTo(tip + 18, y + 70);
-    g.fill();
+    g.rotate((1 - cl(b.t * 4.5)) * -0.07);
+    g.translate(-tip, -y - 100);
+    const shape = (dy: number, col: string) => {
+      this.box(x, y + dy, w, 76, 24, col);
+      g.beginPath();
+      g.moveTo(tip - 18, y + 72 + dy);
+      g.lineTo(tip, y + 100 + dy);
+      g.lineTo(tip + 18, y + 72 + dy);
+      g.fill();
+    };
+    shape(7, "rgba(8,4,18,.38)");
+    shape(0, m.evil ? "#efe6ff" : "#fff6e9");
     g.fillStyle = "#1d0b43";
     g.textAlign = "left";
     this.font(46);
-    g.fillText(b.text, x + 26, y + 52, w - 52);
+    g.fillText(b.text, x + 28, y + 54, w - 56);
     g.restore();
-    g.globalAlpha = 1;
   }
 
   private voteCard(h: Hunt) {
@@ -447,7 +511,7 @@ export class Scene {
 
     this.pills = this.pills.filter((p) => (p.t += dt) < 3.2);
     this.pills.forEach((p, i) => {
-      const k = ease(p.t * 4);
+      const k = pop(p.t * 3.2);
       this.font(48);
       const w = Math.min(W - 40, g.measureText(p.s).width + 60);
       g.globalAlpha = cl((3.2 - p.t) * 3);
@@ -507,6 +571,40 @@ export class Scene {
       this.text(a.name, cl(x - s * 70, 130, W - 130), y - 38, 52, "#fff", "center", 420);
     }
 
+    // The air around him: dark wisps off the evil one, sparkles off Boba.
+    if (m && !m.dead && m.x > 0 && m.x < W && Math.random() < dt * (m.evil ? 3 : 2)) this.motes.push({ x: m.x + rnd(-95, 95), y: d.y - rnd(20, 210), t: 0, life: rnd(1.1, 1.9), evil: m.evil, s: rnd(0.6, 1.2) });
+    this.motes = this.motes.filter((q) => (q.t += dt) < q.life);
+    for (const q of this.motes) {
+      const p = q.t / q.life;
+      const y = q.y - p * (q.evil ? 70 : 40);
+      g.globalAlpha = Math.sin(p * Math.PI) * (q.evil ? 0.3 : 0.9);
+      if (q.evil) this.disc(q.x + Math.sin(p * 5 + q.s * 9) * 12, y, (9 + p * 14) * q.s, "#2a0d66");
+      else {
+        const r = 11 * q.s * Math.sin(p * Math.PI);
+        g.fillStyle = "#fff3c4";
+        g.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4 + p * 1.5;
+          g.lineTo(q.x + Math.cos(a) * (i % 2 ? r * 0.3 : r), y + Math.sin(a) * (i % 2 ? r * 0.3 : r));
+        }
+        g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+
+    this.rings = this.rings.filter((q) => (q.t += dt) < 0.5);
+    for (const q of this.rings) {
+      if (q.t < 0) continue;
+      const p = ease(q.t / 0.5);
+      g.globalAlpha = 1 - p;
+      g.strokeStyle = q.c;
+      g.lineWidth = 16 * (1 - p) + 2;
+      g.beginPath();
+      g.arc(q.x, q.y, q.r * p, 0, TAU);
+      g.stroke();
+    }
+    g.globalAlpha = 1;
+
     this.bits = this.bits.filter((b) => (b.t += dt) < b.life);
     for (const b of this.bits) {
       b.vy += 900 * dt;
@@ -520,7 +618,7 @@ export class Scene {
     this.floats = this.floats.filter((f) => (f.t += dt) < 1.3);
     for (const f of this.floats) {
       g.globalAlpha = cl((1.3 - f.t) * 3);
-      this.text(f.s, cl(f.x, 180, W - 180), f.y - ease(f.t) * 110, f.px, f.c, "center", 500, "Barlow Condensed");
+      this.text(f.s, cl(f.x, 180, W - 180), f.y - ease(f.t) * 110, Math.max(8, f.px * pop(f.t * 4.5)), f.c, "center", 500, "Barlow Condensed");
     }
     g.globalAlpha = 1;
 

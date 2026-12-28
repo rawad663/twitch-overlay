@@ -138,6 +138,32 @@ describe("the hunt", () => {
     }
   });
 
+  it("asks for a follow or a share only now and then, and backs off after getting one", () => {
+    let i = 3;
+    const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
+    let asks = 0;
+    let was = "";
+    const count = (seconds: number) => {
+      for (let s = 0; s < seconds; s += 0.1) {
+        h.tick(0.1);
+        h.cues = [];
+        const m = h.monster;
+        const asking = !!m && (m.act === "ask" || (m.act === "sign" && /FOLLOW|STAR|FRIEND|TELL|SHAR/.test(m.sign)));
+        if (asking && was !== m!.act) asks++;
+        was = m?.act ?? "";
+      }
+    };
+    count(2 * 3600);
+    expect(asks).toBeGreaterThanOrEqual(9);
+    expect(asks).toBeLessThanOrEqual(16);
+    asks = 0;
+    for (let k = 0; k < 20; k++) {
+      h.event({ type: "follow", user: `F${k}` });
+      count(150);
+    }
+    expect(asks).toBe(0);
+  });
+
   it("runs every taunt on its own and always settles down after it", () => {
     let i = 1;
     const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);

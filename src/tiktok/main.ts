@@ -5,7 +5,7 @@
  *   ?backdrop=1   stand-ins for the camera and game (testing)
  *   ?part=strip   only the strip, for a source that can't be transparent
  *   ?cam= ?strip= ?game= ?bar=   heights in 1080x1920 pixels
- *   ?fps=60       30 by default, to leave the PC to the game
+ *   ?fps=30       60 by default; 30 leaves more of the PC to the game
  */
 import { TIKTOK_STAGE } from "@/design/stage";
 import type { Wire } from "./events";
@@ -66,7 +66,7 @@ setInterval(() => {
   if (socket && socket.readyState === 1) socket.send(JSON.stringify({ t: "snapshot", snapshot: hunt.snapshot() } satisfies Wire));
 }, 5000);
 
-const gap = 1000 / num("fps", 30);
+const gap = 1000 / num("fps", 60);
 let last = performance.now();
 function frame(now: number) {
   requestAnimationFrame(frame);
