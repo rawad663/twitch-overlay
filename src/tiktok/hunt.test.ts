@@ -24,7 +24,6 @@ describe("the hunt", () => {
       run(h, TUNING.sameViewerGap + 0.5);
     }
     expect(h.lastKill).toBe("Sam saved Boba");
-    expect(h.cues.some((c) => c.k === "loot" && c.labels.length === 2)).toBe(true);
     expect(h.monster).toMatchObject({ evil: false, dead: 0 });
     expect(h.moon).toBeLessThan(0.05);
   });
@@ -172,13 +171,13 @@ describe("the hunt", () => {
       h.tick(0.05);
       if (h.monster) {
         seen.add(h.monster.act);
-        expect(h.monster.t).toBeLessThan(45);
+        expect(h.monster.t).toBeLessThan(TUNING.bitEvery[1] + 1);
       }
     }
     for (const act of ["tongue", "hide", "corner", "sneak", "scheme", "chew", "wiggle", "perch", "sign", "laugh", "nap"]) expect(seen).toContain(act);
   });
 
-  it("sits still most of a normal LIVE hour, and still does a bit about every half minute", () => {
+  it("sits still most of a normal LIVE hour, and does a bit about once a minute", () => {
     let i = 7;
     const h = new Hunt(() => (i = (i * 16807) % 2147483647) / 2147483647);
     let still = 0;
@@ -195,8 +194,9 @@ describe("the hunt", () => {
       if (act !== was && act !== "rest" && act !== "walk") bits++;
       was = act;
     }
-    expect(still / 36000).toBeGreaterThan(0.7);
-    expect(bits).toBeGreaterThan(90);
+    expect(still / 36000).toBeGreaterThan(0.85);
+    expect(bits).toBeGreaterThan(50);
+    expect(bits).toBeLessThan(120);
   });
 
   it("starts clean when a different LIVE begins", () => {

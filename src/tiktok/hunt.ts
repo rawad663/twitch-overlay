@@ -9,7 +9,7 @@ import { TIKTOK_STAGE } from "@/design/stage";
 import type { Command, HuntEvent, Settings, Snapshot } from "./events";
 import { DEFAULT_SETTINGS } from "./events";
 import { ASKS, ASK_SIGNS, THANKS, type Ask } from "./taunts";
-import { FEELING_ODD, FOUND, HURT, HURT_CRIT, KIND, KIND_SIGNS, LINES, LOOT, SIGNS, WOKEN, type Act } from "./taunts";
+import { FEELING_ODD, FOUND, HURT, HURT_CRIT, KIND, KIND_SIGNS, LINES, SIGNS, WOKEN, type Act } from "./taunts";
 
 export const TUNING = {
   /** A typical LIVE hour brings about 39 comments from 7 people (22 LIVEs, Nov-Dec 2026), so a kill takes about ten minutes. */
@@ -28,14 +28,19 @@ export const TUNING = {
   bossEvery: 100 * 60,
   /** A boss nobody can kill leaves through the portal anyway. */
   bossStays: 12 * 60,
-  calloutGap: 45,
-  /** He sits still between bits. Constant movement pulled eyes off Rawad and the game (2026-12-28). */
-  bitEvery: [15, 27],
+  calloutGap: 150,
+  /**
+   * He sits still between bits: he is a side show for a viewer whose eyes wander,
+   * not the main attraction (Rawad, 2026-12-28). About one bit a minute.
+   */
+  bitEvery: [45, 80],
+  /** One rest in this many ends in a few steps to a new spot. */
+  strollChance: 0.12,
   /** He asks for a follow or a share this often, and not at all for a while after getting one. */
   askEvery: [7 * 60, 11 * 60],
   askQuietAfter: 3 * 60,
   /** The bits that leave the strip. */
-  bigBitGap: 75,
+  bigBitGap: 300,
   /** Pixels a second. */
   walk: 110,
   napAfter: 150,
@@ -52,7 +57,6 @@ export type Cue =
   | { k: "hit"; x: number; dmg: number; crit: boolean; gift: boolean }
   | { k: "miss"; x: number }
   | { k: "death"; x: number; boss: boolean }
-  | { k: "loot"; x: number; labels: string[] }
   | { k: "follow"; name: string }
   | { k: "share"; name: string }
   | { k: "likes"; count: number }
@@ -171,7 +175,7 @@ export class Hunt {
   private bossNext = false;
   private bossAge = 0;
   private lastComment = 0;
-  private lastCallout = -99;
+  private lastCallout = -999;
   private recent: Act[] = [];
   private nextBit = 12;
   private nextAsk = 5 * 60;
@@ -297,9 +301,6 @@ export class Hunt {
       m.dead = 0.001;
       this.openPortal();
     } else {
-      const first = Math.floor(this.rnd() * LOOT.length);
-      const labels = ranked.slice(0, 3).map((n, i) => `${n}'s ${LOOT[(first + i * 2) % LOOT.length]}`);
-      this.cues.push({ k: "loot", x: m.x, labels });
       m.evil = false;
       this.scheduleBit();
       this.start("cured");
@@ -450,7 +451,7 @@ export class Hunt {
   /** A few steps to a new spot, towards the side with more room. */
   private stroll() {
     const m = this.monster!;
-    m.toX = Math.max(LEFT, Math.min(RIGHT, m.x + (m.x < W / 2 ? 1 : -1) * (220 + this.rnd() * 220)));
+    m.toX = Math.max(LEFT, Math.min(RIGHT, m.x + (m.x < W / 2 ? 1 : -1) * (130 + this.rnd() * 130)));
     this.walk();
   }
 
@@ -548,7 +549,7 @@ export class Hunt {
         else return this.ask();
       }
       if (this.time - this.lastComment > TUNING.napAfter && this.rnd() < 0.25 && !this.recent.includes("nap")) this.start("nap");
-      else if (this.rnd() < 0.3) this.stroll();
+      else if (this.rnd() < TUNING.strollChance) this.stroll();
       else this.start(this.nextTaunt());
       return;
     }

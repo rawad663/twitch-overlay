@@ -47,7 +47,6 @@ export class Scene {
   private floats: { x: number; y: number; t: number; s: string; c: string; px: number }[] = [];
   private shots: { t: number; text: string; landed: boolean }[] = [];
   private pills: { t: number; s: string; x: number; y: number }[] = [];
-  private loot: { t: number; s: string; x0: number; x: number; y: number }[] = [];
   private hearts: { x: number; y: number; t: number; s: number; c: string }[] = [];
   private owedHearts = 0;
   private flash = 0;
@@ -132,9 +131,6 @@ export class Scene {
       case "death":
         this.shake = 0.6;
         this.burst(cue.x, mid, cue.boss ? 130 : 80, [violet, rune, cream], 900);
-        break;
-      case "loot":
-        cue.labels.forEach((s, i) => this.loot.push({ t: -2.4 - i * 0.18, s, x0: cl(cue.x, 100, W - 100), x: [270, 800, 540][i]!, y: this.d.y + [-112, -50, 6][i]! }));
         break;
       case "follow":
         this.flash = 1;
@@ -619,31 +615,6 @@ export class Scene {
     for (const f of this.floats) {
       g.globalAlpha = cl((1.3 - f.t) * 3);
       this.text(f.s, cl(f.x, 180, W - 180), f.y - ease(f.t) * 110, Math.max(8, f.px * pop(f.t * 4.5)), f.c, "center", 500, "Barlow Condensed");
-    }
-    g.globalAlpha = 1;
-
-    this.loot = this.loot.filter((l) => (l.t += dt) < 5.2);
-    for (const l of this.loot) {
-      if (l.t < 0) continue;
-      const p = ease(l.t * 2);
-      this.font(42);
-      const w = Math.min(520, g.measureText(l.s).width + 36);
-      const x = cl(l.x0 + (l.x - l.x0) * p, w / 2 + 10, W - 10 - w / 2);
-      const y = l.y - Math.sin(p * Math.PI) * 150;
-      g.globalAlpha = cl((5.2 - l.t) * 3);
-      const beam = g.createLinearGradient(0, y - 230, 0, y);
-      beam.addColorStop(0, "rgba(169,123,255,0)");
-      beam.addColorStop(1, "rgba(200,170,255,.75)");
-      g.fillStyle = beam;
-      g.fillRect(x - 7, y - 230, 14, 230);
-      g.fillStyle = "#0a0612";
-      g.fillRect(x - w / 2, y - 30, w, 56);
-      g.strokeStyle = rune;
-      g.lineWidth = 3;
-      g.strokeRect(x - w / 2, y - 30, w, 56);
-      g.fillStyle = cream;
-      g.textAlign = "center";
-      g.fillText(l.s, x, y + 13, w - 24);
     }
     g.globalAlpha = 1;
 

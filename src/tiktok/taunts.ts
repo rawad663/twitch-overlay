@@ -97,4 +97,4 @@ export const HURT_CRIT: readonly string[] = ["MY FACE!", "{n}, we can talk!", "I
 export const FOUND: readonly string[] = ["How did you find me?!", "I was HIDING, {n}!"];
 export const WOKEN: readonly string[] = ["I WAS ASLEEP, {n}!"];
 
-export const LOOT: readonly string[] = ["Terrible Boots", "Mirror (fake)", "Wet Sock", "Cursed Spoon", "Slightly Good Ring", "Left Glove", "Unidentified Soup", "Rusty Hope", "Empty Flask"];
+
