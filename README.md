@@ -330,7 +330,7 @@ npm run tiktok:stop   # stops it and removes that task
 npm run tiktok:demo   # a made-up audience on port 4664, to try things
 ```
 
-The task is called "TikTok hunt reader". It leaves TikTok alone until OBS (or a browser) opens one of its pages, and writes to `tiktok/data/reader.log`. After pulling new code, run `npm run tiktok:start` again. `npm run tiktok` runs it in the terminal instead.
+The task is called "TikTok hunt reader". It leaves TikTok alone until OBS (or a browser) opens one of its pages, and writes to `tiktok/data/reader.log`. Each time it starts it pulls the newest `main` first, so a merged change is live after the next sign-in, or right away with `npm run tiktok:start`. It skips the pull, and says so in the log, when this folder is on another branch or has uncommitted changes; the branch must contain `tiktok/` for the reader to start at all. `npm run tiktok` runs it in the terminal instead.
 
 The addresses:
 

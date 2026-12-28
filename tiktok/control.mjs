@@ -1,4 +1,7 @@
-/** Installs or removes the reader as a hidden Windows task that starts at sign-in. */
+/**
+ * Installs or removes the reader as a hidden Windows task that starts at
+ * sign-in. The task itself calls `run`: get the newest main, then read.
+ */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,11 +26,40 @@ async function halt() {
   rmSync(pidFile, { force: true });
 }
 
+/** Never blocks the reader: whatever goes wrong here, the code already on disk runs. */
+function update() {
+  const git = (...args) =>
+    spawnSync("git", args, {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 30_000,
+      windowsHide: true,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: "ssh -o BatchMode=yes -o ConnectTimeout=10" },
+    });
+  const out = (r) => (r.stdout ?? "").trim();
+  const branch = out(git("branch", "--show-current"));
+  if (branch !== "main") return console.log(`Not updated: this folder is on ${branch || "no branch"}, not main.`);
+  const dirty = git("status", "--porcelain", "--untracked-files=no");
+  if (dirty.status !== 0 || out(dirty)) return console.log("Not updated: this folder has uncommitted changes.");
+  const before = out(git("rev-parse", "HEAD"));
+  const pull = git("pull", "--ff-only", "origin", "main");
+  if (pull.status !== 0) return console.log(`Not updated: ${(pull.stderr || String(pull.error ?? "")).trim().split("\n").pop()}`);
+  if (git("diff", "--quiet", before, "HEAD", "--", "package-lock.json").status === 1)
+    spawnSync("npm ci --no-audit --no-fund", { cwd: root, shell: true, stdio: "inherit", windowsHide: true });
+  console.log(`On the newest main: ${out(git("log", "-1", "--format=%h %s"))}`);
+}
+
+function run() {
+  update();
+  const r = spawnSync(process.execPath, ["--import", "tsx", "tiktok/server.mts"], { cwd: root, stdio: "inherit", windowsHide: true });
+  process.exitCode = r.status ?? 1;
+}
+
 async function start() {
   await halt();
   mkdirSync(join(root, "tiktok", "data"), { recursive: true });
   const user = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
-  const args = `--headless cmd /c "cd /d "${root}" && "${process.execPath}" --import tsx tiktok/server.mts > tiktok\\data\\reader.log 2>&1"`;
+  const args = `--headless cmd /c "cd /d "${root}" && "${process.execPath}" tiktok/control.mjs run > tiktok\\data\\reader.log 2>&1"`;
   const xml = `<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <RegistrationInfo><Description>Reads Rawad's TikTok LIVE for the OBS overlay. Idle until OBS opens it.</Description></RegistrationInfo>
@@ -42,7 +74,7 @@ async function start() {
   rmSync(file, { force: true });
   if (made.status !== 0) throw new Error(made.stdout + made.stderr);
   sch("/Run", "/TN", TASK);
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 240; i++) {
     if (await alive()) return console.log("The reader is running, hidden, and will start at every sign-in.");
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -51,11 +83,12 @@ async function start() {
 
 if (process.platform !== "win32") throw new Error("This uses Windows Task Scheduler.");
 if (process.argv[2] === "start") await start();
+else if (process.argv[2] === "run") run();
 else if (process.argv[2] === "stop") {
   await halt();
   sch("/Delete", "/TN", TASK, "/F");
   console.log("The reader is stopped and will not start by itself.");
 } else {
-  console.error("Use start or stop.");
+  console.error("Use start, stop or run.");
   process.exitCode = 1;
 }
