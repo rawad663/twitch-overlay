@@ -121,7 +121,7 @@ export class Scene {
         this.burst(cue.x, mid, cue.boss ? 130 : 80, [violet, rune, cream], 900);
         break;
       case "loot":
-        cue.labels.forEach((s, i) => this.loot.push({ t: -i * 0.18, s, x0: cl(cue.x, 100, W - 100), x: [270, 800, 540][i]!, y: this.d.y + [-112, -50, 6][i]! }));
+        cue.labels.forEach((s, i) => this.loot.push({ t: -2.4 - i * 0.18, s, x0: cl(cue.x, 100, W - 100), x: [270, 800, 540][i]!, y: this.d.y + [-112, -50, 6][i]! }));
         break;
       case "follow":
         this.flash = 1;
