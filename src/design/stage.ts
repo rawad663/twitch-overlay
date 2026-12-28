@@ -252,3 +252,20 @@ export function stageTransform(vw: number, vh: number) {
   const scale = Math.min(vw / STAGE_W, vh / STAGE_H);
   return { scale, left: (vw - STAGE_W * scale) / 2 };
 }
+
+/**
+ * The TikTok LIVE layout: a portrait stage of its own, nothing to do with the
+ * 1920x1080 one above. Rawad's camera is on top, the hunt strip sits between it
+ * and the game, and the follower bar is under the game. TikTok draws its own
+ * chat over everything below the bar, so nothing is placed there.
+ */
+export const TIKTOK_STAGE = {
+  w: 1080,
+  h: 1920,
+  /** Camera height, from the top. */
+  cam: 640,
+  strip: 240,
+  /** 1080 wide at 16:9. */
+  game: 608,
+  bar: 84,
+} as const;

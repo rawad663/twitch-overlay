@@ -319,3 +319,36 @@ In the OBS admin dock, set **Today's lab**, choose its Eastern date, and **Save 
 Reauthorize Twitch using the Milestones authorization URL and save the new token in the dock. The added `user:write:chat` permission lets the overlay reply as rawad663. Existing follow/sub permissions are retained. Lab status appears in the lab section; tokens never enter the control bus.
 
 Refresh the cache of every OBS source and the dock after deploying (bus-5). Keep at least one overlay source loaded. HUD, Lounge and away scenes advertise `!lab`; a shared browser lock and persisted 15-second cooldown prevent multiple sources answering together. If locks or storage are unavailable, replies fail closed. No backend or StreamElements command is required. Disable any existing StreamElements `!lab` to avoid two responders.
+
+## The hunt (TikTok LIVE)
+
+A portrait overlay for TikTok LIVE Studio, separate from the Twitch one. Gloomhorn, a horned monster, lives on a strip between the camera and the game and taunts whoever is watching. A comment shoots him, likes fill the moon, a follow adds a star, and a dead boss opens a portal to the Twitch channel.
+
+```bash
+npm run tiktok:start  # once: starts it hidden now and at every Windows sign-in
+npm run tiktok:stop   # stops it and removes that task
+npm run tiktok:demo   # a made-up audience on port 4664, to try things
+```
+
+The task is called "TikTok hunt reader". It leaves TikTok alone until OBS (or a browser) opens one of its pages, and writes to `tiktok/data/reader.log`. After pulling new code, run `npm run tiktok:start` again. `npm run tiktok` runs it in the terminal instead.
+
+The addresses:
+
+- **Overlay:** `http://hunt.localtest.me:4663/`, as a Link source in LIVE Studio, 1080x1920, over the whole scene. That name points back to this PC; LIVE Studio is reported to refuse `localhost`.
+- **Control page:** `http://localhost:4663/control`: bets, curses, boss, portal, single taunts, fake viewers.
+- **TikTok feed:** `http://localhost:4663/feed`: comments, gifts, follows, joins and the LIVE's numbers, as an OBS dock (Docks > Custom Browser Docks). For Rawad's eyes only.
+- **Browser test:** `http://localhost:4664/?backdrop=1` with the demo running: the overlay over stand-ins for the camera and game.
+
+### In OBS, beside the Twitch layout
+
+With the Aitum Vertical plugin (OBS 33 build), OBS has a second, portrait canvas in its own dock. In a 1080x1920 vertical scene, bottom to top: the game capture at y880, 1080x608; the camera cropped to 1080x640 at y0; a Browser source on `http://localhost:4663/`, 1080x1920. It reaches TikTok as LIVE Studio's camera, through the plugin's vertical virtual camera (no stream key: TikTok changes it after every stream).
+
+| Overlay setting | What it does |
+|---|---|
+| `?part=strip` | Only the strip, 1080x240, if LIVE Studio can't show a transparent page |
+| `?cam=640&strip=240&game=608&bar=84` | Heights in 1080x1920 pixels, to match the scene |
+| `?fps=60` | 30 by default, to leave the PC to the game |
+
+Optional, all git-ignored: `tiktok/.env` (`TIKTOK_USERNAME`, `PORT`, `EULER_API_KEY`) and `tiktok/data/blocked-names.txt` (one word a line; a viewer name containing it shows as "A viewer", on top of the built-in English filter).
+
+`npm run verify:hunt` runs it end to end; add `-- --shots` for a picture of every taunt in `.verify/hunt/`.

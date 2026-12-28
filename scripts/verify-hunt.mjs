@@ -1,0 +1,108 @@
+/**
+ * Runs the real reader with its made-up audience, opens the overlay and the
+ * control page, and checks them end to end. `--shots` saves every taunt to
+ * .verify/hunt/.
+ */
+import { spawn } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { chromium } from "playwright";
+
+const PORT = 4699;
+const shots = process.argv.includes("--shots");
+const at = `http://127.0.0.1:${PORT}`;
+const server = spawn(process.execPath, ["--import", "tsx", "tiktok/server.mts", "--demo"], { env: { ...process.env, PORT: String(PORT) }, stdio: ["ignore", "pipe", "inherit"] });
+let failed = 0;
+const check = (name, ok, extra = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${extra ? `  ${extra}` : ""}`);
+};
+let browser;
+try {
+  await new Promise((done, stop) => {
+    server.stdout.on("data", (d) => String(d).includes("Control page") && done());
+    server.on("exit", () => stop(new Error("the reader stopped")));
+  });
+  browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 540, height: 960 } });
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${at}/?backdrop=1`);
+  await page.waitForFunction(() => window.hunt && window.hunt.time > 1);
+  await page.waitForFunction(() => window.hunt.followers === 1204, null, { timeout: 5000 }).catch(() => {});
+  check("events reach the overlay", (await page.evaluate(() => window.hunt.followers)) !== null);
+
+  const control = await browser.newPage();
+  control.on("pageerror", (e) => errors.push(e.message));
+  await control.goto(`${at}/control`);
+  await control.waitForFunction(() => /overlay is open/i.test(document.getElementById("status").textContent));
+  await control.click("text=Open bets");
+  await page.waitForFunction(() => window.hunt.vote?.kind === "bet", null, { timeout: 3000 }).catch(() => {});
+  check("control buttons reach the overlay", (await page.evaluate(() => window.hunt.vote?.kind)) === "bet");
+  await page.evaluate(() => (window.hunt.vote = null));
+
+  const clear = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    return c.getContext("2d") !== null && getComputedStyle(document.body).backgroundColor;
+  });
+  check("the page is transparent", clear === "rgba(0, 0, 0, 0)", clear);
+
+  // fetch does not allow a Host header; a plain request does.
+  const { request } = await import("node:http");
+  const status = await new Promise((r) => request({ host: "127.0.0.1", port: PORT, path: "/", headers: { host: "evil.example" } }, (res) => r(res.statusCode)).end());
+  check("other host names are refused", status === 404, String(status));
+
+  const js = await fetch(`${at}/main.js`).then((r) => r.text());
+  check("no syntax newer than LIVE Studio's browser", !/\?\?|\?\.[a-zA-Z(\[]/.test(js) && !/\.(replaceAll|at|roundRect)\(/.test(js));
+
+  if (shots) {
+    mkdirSync(".verify/hunt", { recursive: true });
+    const take = async (name, set, seconds) => {
+      await page.evaluate(set);
+      const t0 = await page.evaluate(() => window.hunt.time);
+      await page.waitForFunction((t) => window.hunt.time >= t, t0 + seconds);
+      await page.screenshot({ path: `.verify/hunt/${name}.png` });
+    };
+    const fresh = "hunt.vote=null;hunt.curse=null;hunt.portal=0;hunt.full=0;hunt.spawn(false);hunt.monster.x=560;";
+    for (const [act, s] of [["tongue", 1.2], ["lick", 1.9], ["hide", 2.4], ["corner", 3.1], ["wiggle", 1.2], ["perch", 1.7], ["sign", 1.2], ["laugh", 1], ["dance", 1.2], ["nap", 1.6]]) await take(act, `${fresh}hunt.event=()=>{};hunt.start("${act}")`, s);
+    await take("leap", `${fresh}hunt.start("hide")`, 4.3);
+    await take("callout", `${fresh}hunt.start("callout","Priya")`, 2);
+    await take("boss-perch", `${fresh}hunt.spawn(true);hunt.monster.x=300;hunt.start("perch")`, 1.6);
+    await take("boss-lick", `${fresh}hunt.spawn(true);hunt.monster.x=300;hunt.start("lick")`, 1.9);
+    await take("arrow", `${fresh}hunt.start("tongue");hunt.shoot("Noor",false)`, 0.45);
+    await take("kill", `${fresh}hunt.damageBy.set("Sam",4);hunt.damageBy.set("Noor",2);hunt.die("Sam")`, 1);
+    await take("moon", `${fresh}hunt.fullMoon()`, 1.4);
+    await take("bet", `${fresh}hunt.command({cmd:"bet"});hunt.vote.a=4;hunt.vote.b=6`, 1);
+    await take("webs", `${fresh}hunt.curse={kind:"webs",left:30}`, 2);
+    await take("slime", `${fresh}hunt.curse={kind:"slime",left:30}`, 3);
+    await take("portal", `${fresh}hunt.command({cmd:"portal"})`, 2);
+    await take("join", `${fresh}hunt.cues.push({k:"join",name:"Priya",more:2})`, 1.8);
+    await control.screenshot({ path: ".verify/hunt/control.png", fullPage: true });
+  }
+  const panel = await browser.newPage({ viewport: { width: 380, height: 760 } });
+  panel.on("pageerror", (e) => errors.push(e.message));
+  await panel.goto(`${at}/feed`);
+  await panel.waitForFunction(() => document.querySelectorAll("#list li.comment").length > 2, null, { timeout: 30000 }).catch(() => {});
+  check("comments reach the feed panel", (await panel.evaluate(() => document.querySelectorAll("#list li.comment").length)) > 2);
+  check("the numbers reach the feed panel", /\d/.test(await panel.textContent("#watching")) && /\d/.test(await panel.textContent("#likes")));
+  if (shots) await panel.screenshot({ path: ".verify/hunt/feed.png" });
+
+  const leaked = await page.evaluate(
+    () =>
+      new Promise((done) => {
+        const ws = new WebSocket(`ws://${location.host}/ws`);
+        let bad = false;
+        ws.onopen = () => ws.send(JSON.stringify({ t: "hello", role: "hunt" }));
+        ws.onmessage = (e) => {
+          const m = JSON.parse(e.data);
+          if (m.t === "feed" || "text" in (m.ev ?? {})) bad = true;
+        };
+        setTimeout(() => (ws.close(), done(bad)), 6000);
+      }),
+  );
+  check("comment text never reaches the overlay", !leaked);
+  check("no errors on any page", errors.length === 0, errors.join(" | "));
+} finally {
+  await browser?.close();
+  server.kill();
+}
+process.exit(failed ? 1 : 0);

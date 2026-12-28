@@ -1,0 +1,68 @@
+/** TikTok's chat and numbers for Rawad, as an OBS dock. Viewer text is only ever set as text, never as HTML. */
+import type { FeedItem, Stats, Wire } from "./events";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const list = $("list");
+const SAYS: Record<FeedItem["kind"], string> = { comment: "", join: "joined", follow: "followed you", share: "shared the LIVE", gift: "sent" };
+const MAX = 150;
+
+const atBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+const toBottom = () => {
+  list.scrollTop = list.scrollHeight;
+  $("down").hidden = true;
+};
+
+function add(items: FeedItem[]) {
+  // Reading back up the chat should not be yanked down by the next message.
+  const stay = !atBottom();
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.className = item.kind;
+    li.title = new Date(item.at).toLocaleTimeString();
+    const who = document.createElement("b");
+    who.textContent = item.user;
+    li.append(who, [SAYS[item.kind], item.text ?? ""].filter(Boolean).join(" "));
+    list.append(li);
+  }
+  while (list.children.length > MAX) list.firstElementChild!.remove();
+  if (!stay) toBottom();
+  else if (items.some((i) => i.kind !== "join")) $("down").hidden = false;
+}
+
+const show = (n: number | null) => (n === null ? "–" : n.toLocaleString("en-US"));
+function numbers(s: Stats) {
+  for (const k of ["watching", "likes", "followers", "newFollows", "comments"] as const) $(k).textContent = show(s[k]);
+  $("gifts").textContent = s.coins ? `${show(s.gifts)} (${show(s.coins)} coins)` : show(s.gifts);
+}
+
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => {
+    list.textContent = "";
+    ws.send(JSON.stringify({ t: "hello", role: "feed" } satisfies Wire));
+  };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data)) as Wire;
+    if (m.t === "feed") add(m.items);
+    else if (m.t === "clear") list.textContent = "";
+    else if (m.t === "stats") numbers(m.stats);
+    else if (m.t === "status") {
+      $("status").className = m.status.state;
+      $("status").textContent = `TikTok: ${m.status.detail}`;
+    }
+  };
+  ws.onclose = () => {
+    $("status").className = "error";
+    $("status").textContent = "The reader is not running. It should start with Windows; npm run tiktok:start brings it back.";
+    setTimeout(connect, 2000);
+  };
+}
+list.onscroll = () => {
+  if (atBottom()) $("down").hidden = true;
+};
+$("down").onclick = toBottom;
+$<HTMLInputElement>("joins").onchange = (e) => {
+  list.classList.toggle("nojoins", !(e.target as HTMLInputElement).checked);
+  toBottom();
+};
+connect();
