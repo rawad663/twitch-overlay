@@ -351,16 +351,7 @@ function paint(g: G, s: Skin, f: Face, T: number) {
       }
     } else oval(g, 0, -70, 12, 7, TONGUE);
   }
-  const out = f.tongue ?? 0;
-  if (out > 0.02) {
-    const sw = (f.swing ?? 0) * 46 * out;
-    const len = 96 * out;
-    const y0 = -74;
-    curve(g, [0, y0, sw * 0.2, y0 + len * 0.6, sw, y0 + len], 38, TONGUE_DARK);
-    curve(g, [0, y0, sw * 0.2, y0 + len * 0.6, sw, y0 + len], 32, TONGUE);
-    curve(g, [0, y0 + 6, sw * 0.2, y0 + len * 0.55, sw * 0.8, y0 + len * 0.8], 5, TONGUE_DARK);
-    curve(g, [-8, y0 + 4, -8 + sw * 0.2, y0 + len * 0.4, -6 + sw * 0.6, y0 + len * 0.6], 4, "rgba(255,255,255,.35)");
-  }
+  // No tongue hanging out: Rawad asked for it gone (2026-12-29). Poses may still set `tongue`; it is not drawn.
   g.restore();
   if (far !== -1) limb(-1, l, f.fingers ?? 0);
   if (far !== 1) limb(1, r, -(f.fingers ?? 0));
@@ -1111,26 +1102,12 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
       if (m.sign === "warrior") {
         // Two overhead slams with a mace as big as he is.
         const c = live ? a % 2.2 : -1;
-        const ang = c < 0 ? -0.5 : c < 0.8 ? -0.5 - 0.6 * step(c, 0, 0.6) : c < 0.92 ? -1.1 + 2.8 * ((c - 0.8) / 0.12) : c < 1.6 ? 1.7 : 1.7 - 2.2 * ((c - 1.6) / 0.6);
+        const ang = c < 0 ? 0.25 : c < 0.8 ? 0.25 - 0.25 * step(c, 0, 0.6) : c < 0.92 ? 1.7 * ((c - 0.8) / 0.12) : c < 1.6 ? 1.7 : 1.7 - 1.45 * ((c - 1.6) / 0.6);
         const hit = c >= 0.92 ? c - 0.92 : -1;
         const squash = hit >= 0 ? 1 - cl(hit / 0.3) : 0;
         pose = [0, 1 + squash * 0.1, 1 - squash * 0.14 + (c > 0 && c < 0.8 ? 0.06 : 0), D * (ang > 0 ? 0.08 : -0.05)];
-        face = { lx: D, eyes: c > 0 && c < 0.8 ? "open" : hit >= 0 && hit < 0.5 ? "shut" : "open", mouth: live ? "open" : "grin", l: [-74 + D * 60, -110 + ang * 30], r: [74 + D * 60, -110 + ang * 30] };
+        face = { lx: D, eyes: c > 0 && c < 0.8 ? "open" : hit >= 0 && hit < 0.5 ? "shut" : "open", mouth: live ? "open" : "grin", l: [-74 + D * 60, -100 + ang * 14], r: [74 + D * 60, -100 + ang * 14] };
         gear = () => {
-          g.save();
-          g.translate(D * 44, -92);
-          g.rotate(D * ang);
-          line(g, [0, 30, 0, -150], 22, "#2a160c");
-          line(g, [0, 30, 0, -150], 12, "#8a5a34");
-          for (let i = 0; i < 8; i++) {
-            const q = (i * TAU) / 8;
-            line(g, [Math.cos(q) * 40, -178 + Math.sin(q) * 40, Math.cos(q) * 66, -178 + Math.sin(q) * 66], 13, "#2a160c");
-            line(g, [Math.cos(q) * 40, -178 + Math.sin(q) * 40, Math.cos(q) * 62, -178 + Math.sin(q) * 62], 6, "#d8dde6");
-          }
-          disc(g, 0, -178, 50, "#2a160c");
-          disc(g, 0, -178, 42, "#8b93a3");
-          disc(g, -12, -192, 14, "rgba(255,255,255,.35)");
-          g.restore();
           // A steel helm with horns.
           g.beginPath();
           g.arc(0, -168, 88, Math.PI, 0);
@@ -1146,6 +1123,20 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
             curve(g, [k * 80, -206, k * 132, -214, k * 124, -272], 22, "#2a160c");
             curve(g, [k * 80, -206, k * 132, -214, k * 124, -272], 12, CREAM);
           }
+          g.save();
+          g.translate(D * 112, -92);
+          g.rotate(D * ang);
+          line(g, [0, 30, 0, -150], 22, "#2a160c");
+          line(g, [0, 30, 0, -150], 12, "#8a5a34");
+          for (let i = 0; i < 8; i++) {
+            const q = (i * TAU) / 8;
+            line(g, [Math.cos(q) * 40, -178 + Math.sin(q) * 40, Math.cos(q) * 66, -178 + Math.sin(q) * 66], 13, "#2a160c");
+            line(g, [Math.cos(q) * 40, -178 + Math.sin(q) * 40, Math.cos(q) * 62, -178 + Math.sin(q) * 62], 6, "#d8dde6");
+          }
+          disc(g, 0, -178, 50, "#2a160c");
+          disc(g, 0, -178, 42, "#8b93a3");
+          disc(g, -12, -192, 14, "rgba(255,255,255,.35)");
+          g.restore();
           if (hit >= 0 && hit < 0.6) {
             const q = hit / 0.6;
             g.save();
