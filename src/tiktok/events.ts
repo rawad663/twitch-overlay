@@ -87,3 +87,6 @@ export type Wire =
 export const DEFAULT_SETTINGS: Settings = {
   portalLine: "Type !tiktok in chat so I know it's you",
 };
+
+/** Seconds into the reaction when a gift of 10 coins or more reaches him. */
+export const GIFT_LANDS = 1.6;

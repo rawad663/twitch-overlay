@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { CONFIG } from "@/config/config";
-import { bannerOverride, supportOverride, type Rect } from "@/design/stage";
+import { bannerOverride, petSpot, supportOverride, type PetSpot, type Rect } from "@/design/stage";
 import { parseLayer, parseTrigger, type TrailerLayerParams, type TrailerTrigger } from "../trailer/trailer";
 
 export type OverlayMode = "hud" | "afk" | "brb" | "soon" | "scene" | "chill";
@@ -25,6 +25,8 @@ export type OverlayParams = {
   banner: Rect | null;
   /** `?support=x,y` — this source's own spot for the support card; null follows the dock */
   support: { x: number; y: number } | null;
+  /** `?boba=off` or `?boba=from,to` — where Boba lives on this source; null is not at all */
+  pet: PetSpot | null;
   /** `?trailer=<scene>` on the starting-soon source: cut to that OBS scene when the countdown reaches the trailer's length. */
   trailer: TrailerTrigger | null;
   /** `?mode=trailer`: the transparent layer over the trailer video, instead of any overlay. */
@@ -64,6 +66,7 @@ export function parseParams(search: string, inOBS: boolean): OverlayParams {
     minutes: min !== null && !Number.isNaN(min) ? Math.max(1, Math.min(180, min)) : null,
     banner: bannerOverride(qs.get("banner"), mode === "chill"),
     support: supportOverride(qs.get("support")),
+    pet: petSpot(qs.get("boba"), mode === "chill" ? "chill" : SCENE_MODES.has(mode) ? "away" : "hud"),
     trailer: mode === "soon" ? parseTrigger(qs) : null,
     trailerLayer: parseLayer(qs),
   };

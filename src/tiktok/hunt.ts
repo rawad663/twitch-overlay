@@ -9,6 +9,7 @@ import { TIKTOK_STAGE } from "@/design/stage";
 import type { Command, HuntEvent, Settings, Snapshot } from "./events";
 import { DEFAULT_SETTINGS } from "./events";
 import { ASKS, ASK_SIGNS, GIFTS, THANKS, type Ask } from "./taunts";
+import { GIFT_LANDS } from "./events";
 import { FEELING_ODD, FOUND, HURT, HURT_CRIT, KIND, KIND_SIGNS, LINES, SIGNS, WOKEN, type Act } from "./taunts";
 
 export const TUNING = {
@@ -92,7 +93,8 @@ export interface Monster {
   max: number;
   x: number;
   dir: 1 | -1;
-  act: Act | "walk" | "rest";
+  /** The last four are for the Twitch overlay, where he is only a pet (src/overlay/pet). */
+  act: Act | "walk" | "rest" | "stroll" | "sit" | "treat" | "woken";
   /** Seconds into the act, and how long it lasts. */
   t: number;
   dur: number;
@@ -167,8 +169,6 @@ const BIG: readonly Act[] = ["corner", "perch", "chew"];
 /** Seconds into the bit when its line lands. */
 const PUNCHLINE: Partial<Record<Act, number>> = { hide: 4.8, corner: 1.8, sneak: 3.5, chew: 1.4, peekaboo: 2.3, firefly: 4.2 };
 
-/** Seconds into the reaction when a gift of 10 coins or more reaches him. */
-export const GIFT_LANDS = 1.6;
 
 const W = TIKTOK_STAGE.w;
 const LEFT = 150;

@@ -78,9 +78,18 @@ admin dock ── Bus (BC + storage + 500ms poll, deduped by id) ── overlay 
 
 Images are references, never inline data: `lib:<name>` (shipped in `public/cards/`; the repo is public, so only art Rawad owns goes there), `up:<id>` (dock uploads, shrunk to 480px WebP and kept in **IndexedDB** `rawad-cards`, not localStorage, which they would fill), `twitch:sub:<version>` (the channel's sub badges from Helix `chat/badges`, no scope), or an `https://` URL. `validImageSrc` drops anything else. Uploads exist only in the OBS profile, so the dock has a copy/restore backup. No ember on the card: asking for a sub is not a gain.
 
+### Boba (the pet)
+
+`src/overlay/pet/pet.ts` is the rules (pure, tested), `components/PetLayer.tsx` his canvas. He is on every source, asked for 2026-12-29 as "subtle", "reactive" and without new commands. He is drawn by the hunt's `src/tiktok/monster.ts`, so a change there shows on both platforms; nothing else is shared, and the hunt itself stays off Twitch.
+
+- **He only reacts.** Chat pace (sits after 3 quiet minutes, sleeps after 6), his name (once per 20s), and banners, which he takes from the director as they go up so its merging and priorities apply to him too. No text, names, sounds or asks. He gets a yes/no for his name, never the message.
+- **Still most of the time** — `pet.test.ts` holds the share of an hour he spends walking under a quarter.
+- **`PET_SPOT` in `stage.ts`** is where he lives. On the HUD he walks the bottom edge between the skill bars, across the camera, but never stops in front of it. `?boba=from,to` moves his walk on one source, `?boba=off` removes him.
+- A HUD hides him while an away scene is on air, like its banner. `rawad-pet` holds when chat last spoke, so his mood carries over between sources.
+
 ### The hunt (TikTok LIVE)
 
-`src/tiktok/` is the page, `tiktok/` the local reader that feeds and serves it. Rawad asked for both on 2026-12-28; they are the one exception to "no backend", and nothing in the Twitch overlay depends on them.
+`src/tiktok/` is the page, `tiktok/` the local reader that feeds and serves it. Rawad asked for both on 2026-12-28; they are the one exception to "no backend". The Twitch overlay borrows only the drawing of Boba (`monster.ts`).
 
 - **Not Next.** LIVE Studio's browser is reported to be too old for the bundle, so the page is plain canvas, built by esbuild for `chrome69` when the reader starts. esbuild lowers syntax, not APIs: no `roundRect`, `replaceAll`, `Array.at`. `verify:hunt` checks.
 - **`hunt.ts` is the rules** (pure, tested), `monster.ts` and `scene.ts` only draw it. `TUNING` is set from real LIVE numbers. Geometry is `TIKTOK_STAGE` in `stage.ts`; colours come from `tokens.css`.
@@ -109,6 +118,7 @@ The moon's timestamp array is the one piece of shared mutable state. `useMoon` t
 | `rawad-claims` | `src/overlay/claim.ts` | Last 60 claimed ids (`clip:<msg id>`, `cd:<msg id>`) so one chat line acts once across sources |
 | `rawad-cooldown-replies` | `LabChat.cooldownReply` | `{ "cmd:login": at }` — one cooldown reply per viewer per command per minute |
 | `rawad-cards` | dock (sources persist a copy) | Support card library: `{ v, on, paused, seconds, x, y, cards }` |
+| `rawad-pet` | every source with Boba | `{ lastChat }` |
 | `rawad-follows-{channel}` | shared follow owner | Status and 30-second / 200-event journal; no tokens |
 
 Every access goes through `src/bus/storage.ts` — OBS can block storage outright and a throw must never take a render down.

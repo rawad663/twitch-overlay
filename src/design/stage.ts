@@ -144,6 +144,47 @@ export const AWAY_ZONES: readonly Zone[] = [
   { label: "support card (default)", rect: SUPPORT_SPOT.away },
 ];
 
+/** Where Boba lives on a source: the ground under him, how far he may walk, and his size. */
+export interface PetSpot {
+  /** Where his feet are. */
+  floor: number;
+  from: number;
+  to: number;
+  /** Where he may walk but not stop. */
+  avoid?: readonly [number, number];
+  /** 1 is about 210 tall. */
+  scale: number;
+}
+
+/**
+ * On the HUD he walks the bottom edge, between the skill bars so he never
+ * covers a flask or a skill, and stops only outside the gameplay camera
+ * (x≈750–1240 since 2026-12-20). His floor is a little up from the edge
+ * because the PoE scene sets its HUD source a few pixels low. In the lounge he
+ * sits in the corner between the camera circle and the command cards, and on
+ * the away scene he has the open middle.
+ */
+export const PET_SPOT = {
+  hud: { floor: 1070, from: 500, to: 1400, avoid: [700, 1290], scale: 0.48 },
+  chill: { floor: 1050, from: 996, to: 1016, scale: 0.74 },
+  away: { floor: 1036, from: 760, to: 1000, scale: 1.05 },
+} as const satisfies Record<string, PetSpot>;
+
+/**
+ * `?boba=off` leaves him off this source; `?boba=from,to` moves his walk, for a
+ * scene whose camera is somewhere else. Malformed values keep the default.
+ */
+export function petSpot(raw: string | null, where: keyof typeof PET_SPOT): PetSpot | null {
+  const spot: PetSpot = PET_SPOT[where];
+  if (!raw) return spot;
+  if (raw.trim().toLowerCase() === "off") return null;
+  const parts = raw.split(",").map((p) => p.trim());
+  const [a, b] = parts.map(Number);
+  if (parts.length !== 2 || parts.some((p) => p === "") || !Number.isFinite(a) || !Number.isFinite(b)) return spot;
+  const x = [a!, b!].map((v) => Math.max(60, Math.min(STAGE_W - 60, Math.round(v)))).sort((p, q) => p - q);
+  return { floor: spot.floor, scale: spot.scale, from: x[0]!, to: x[1]! };
+}
+
 /** Room reserved under a moved banner's rod: three lines of copy plus the cloth's point. */
 const BANNER_H = 160;
 const BANNER_W_MIN = 320;

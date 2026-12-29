@@ -11,7 +11,7 @@ import {
   type Totals,
 } from "@/bus/types";
 import { BUILD } from "@/bus/types";
-import { writeJSON } from "@/bus/storage";
+import { readJSON, writeJSON } from "@/bus/storage";
 import { SharedFollows } from "@/bus/follows";
 import { effectiveCredentials } from "@/bus/credentials";
 import { useCredentialsSnapshot } from "@/bus/useCredentials";
@@ -43,7 +43,7 @@ import { Irc, type IrcStatus } from "./chat/irc";
 import { LabChat } from "./chat/lab";
 import { labActive } from "@/config/lab";
 import { handle, type ChatDeps } from "./chat/handle";
-import type { ChatMessage } from "./chat/parse";
+import type { ChatMessage, ParsedMessage } from "./chat/parse";
 import { claimOnce, formatLeft } from "./claim";
 import type { BalloonGlyph } from "./chat/emotes";
 import { EventSub, type EventSubStatus } from "./twitch/eventsub";
@@ -65,6 +65,8 @@ import { useChatBadges } from "./hooks/useChatBadges";
 import { BalloonLayer } from "./components/BalloonLayer";
 import { LootLayer } from "./components/LootLayer";
 import { useLoot } from "./hooks/useLoot";
+import { PetLayer } from "./components/PetLayer";
+import { Pet, type PetMemory } from "./pet/pet";
 import { ClipPlayer } from "./components/ClipPlayer";
 import { OAuthHelper } from "./components/OAuthHelper";
 import { useClips } from "./clips/useClips";
@@ -74,6 +76,9 @@ import { SupportCard } from "./components/SupportCard";
 import { fetchClip, fetchShoutout } from "./twitch/helix";
 import { trailerDue } from "./trailer/trailer";
 import s from "./overlay.module.css";
+
+/** Shared by every source, so Boba is in the same mood in each scene. */
+const PET_KEY = "rawad-pet";
 
 /** Shown for the frame or two before the engine emits its first snapshot. */
 const IDLE_STATUS: SceneStatus = {
@@ -211,6 +216,30 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   useEffect(() => () => director.destroy(), [director]);
   useEffect(() => () => balloons.destroy(), [balloons]);
 
+  /* Boba reacts to the banners as they go up, so he is in step with them and
+     inherits the director's merging: twenty follows are one reaction. */
+  const [pet] = useState(() => params.pet && new Pet(params.pet, Date.now(), readJSON<PetMemory>(PET_KEY)));
+  useEffect(() => {
+    if (!pet) return;
+    let shown = 0;
+    const off = director.subscribe((e) => {
+      if (!e || e.id === shown) return;
+      shown = e.id;
+      pet.alert(e.type);
+    });
+    // for the browser tests; OBS never gets a handle on him
+    if (!window.obsstudio) (window as unknown as { boba: Pet }).boba = pet;
+    return () => void off();
+  }, [pet, director]);
+  const petHears = useCallback(
+    (m: ParsedMessage) => {
+      if (!pet || m.kind !== "chat" || CONFIG.chatHide.includes(m.login)) return;
+      pet.chat(Date.now(), /boba/i.test(m.msg));
+      writeJSON(PET_KEY, pet.memory);
+    },
+    [pet],
+  );
+
   const sceneRef = useRef<Scene | null>(null);
   const milestonesRef = useRef<Milestones | null>(null);
   const [ledger] = useState(() => SessionLedger.from(loadSession()));
@@ -275,6 +304,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         session: ledger,
         onStatus: (st) => {
           setSceneStatus(st);
+          pet?.countdown(sceneRef.current?.until ?? 0);
           setGuideOn(sceneRef.current?.guideOn ?? false);
         },
       });
@@ -283,7 +313,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
       sc.setPromptLines(promptLinesRef.current);
       sc.mount(el);
     },
-    [chill, mode, demo, params.minutes, params.banner, moon.beats, ledger],
+    [chill, mode, demo, params.minutes, params.banner, moon.beats, ledger, pet],
   );
 
   useEffect(() => {
@@ -593,19 +623,23 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
         chill,
         deps: () => depsRef.current,
         scene: () => sceneRef.current,
-        chat: scene ? feedChat : undefined,
+        chat: (m) => {
+          petHears(m);
+          if (scene) feedChat(m);
+        },
       });
     }
 
     const irc = new Irc((m) => {
       // only the scenes show chat; the HUD sits over a game that has its own
       if (scene) feedChat(m);
+      petHears(m);
       const r = handle(m, depsRef.current);
       if (r && m.kind === "chat") void Promise.resolve(r).then((o) => tellViewer(m, o));
     }, setIrcStatus);
     irc.connect();
     return () => irc.destroy();
-  }, [demo, chill, scene, depsRef, tellViewer, feedChat]);
+  }, [demo, chill, scene, depsRef, tellViewer, feedChat, petHears]);
 
   useEffect(() => {
     if (demo || !bus) return;
@@ -893,6 +927,8 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
           show={cards.library.on && !hudYields}
           showKey={cards.showKey}
         />
+
+        {pet && params.pet && <PetLayer pet={pet} spot={params.pet} visible={sceneVisible} hidden={hudYields} />}
 
         <ClipPlayer
           key={clips.playing?.startedAt ?? "idle"}

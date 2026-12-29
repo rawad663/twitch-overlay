@@ -112,6 +112,16 @@ async function main() {
     });
     check("HUD moon waxed by demo traffic", phase !== null && phase > 26, String(phase));
 
+    const boba = await page.evaluate(() => {
+      const c = document.querySelector("canvas[data-pet]");
+      if (!c || !window.boba) return null;
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+      let lit = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 200) lit++;
+      return { lit, x: window.boba.monster.x };
+    });
+    check("Boba is on the HUD, between the skill bars", !!boba && boba.lit > 2000 && boba.x >= 500 && boba.x <= 1400, JSON.stringify(boba));
+
     if (SHOTS) await page.screenshot({ path: join(ROOT, ".verify", "hud.png") });
     await page.close();
   }

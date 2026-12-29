@@ -5,7 +5,8 @@
  * Everything is in his own coordinates: the origin is the ground under him and
  * he is about 230 tall.
  */
-import { GIFT_LANDS, type Hunt, type Monster } from "./hunt";
+import { GIFT_LANDS } from "./events";
+import type { Hunt, Monster } from "./hunt";
 
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -411,7 +412,7 @@ export function anchor(m: Monster, d: Ground): { x: number; y: number; head: num
 }
 
 /** Draws him, and says where he just landed, if he did. */
-export function drawMonster(g: G, h: Hunt, d: Ground, T: number): { landed: number } | null {
+export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, T: number): { landed: number } | null {
   const m = h.monster;
   if (!m || m.dead > 0.35) return null;
   const hurt = m.sinceHit < 0.12;
@@ -798,6 +799,57 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number): { landed: numb
       shadow(m.x);
       at(m.x, d.y, 1 + Math.sin(T * 7) * 0.05 * daze, 1 - 0.12 * step(t, 0, 0.3) * daze, Math.sin(T * 5) * 0.1 * daze);
       front(g, skin, t < 1.2 ? { eyes: "crossed", mouth: "open", tongue: 0.45 * daze, swing: 0.6 } : { lx: t < 2.6 ? Math.sin(t * 4) : 0, mouth: t < 2.6 ? "small" : "grin", eyes: t > 3.6 ? "happy" : "open" }, T);
+      break;
+    }
+    case "stroll": {
+      // An unhurried waddle, one foot and then the other.
+      const w = Math.sin(T * 4.2);
+      shadow(m.x);
+      at(m.x, d.y - Math.abs(w) * 4, 1, 1, w * 0.045 + m.dir * 0.02);
+      front(g, skin, { lx: m.dir * 0.8, legs: w, l: [-104, -46 + w * 9], r: [104, -46 - w * 9] }, T);
+      break;
+    }
+    case "sit": {
+      // Chat went quiet. He sits, looks around, and his eyes get heavy.
+      const heavy = T % 6.5 > 5;
+      shadow(m.x, 1.08);
+      at(m.x, d.y + 5, 1.05, 0.88 + 0.01 * Math.sin(T * 1.6), 0.02 * Math.sin(T * 0.9));
+      front(g, skin, { eyes: heavy ? "shut" : "open", mouth: "small", lx: [0, -0.8, 0, 0.8][Math.floor(T / 2.6) % 4]!, l: [-86, -24], r: [86, -24] }, T);
+      break;
+    }
+    case "woken": {
+      // Up with a jump, then cross about it, then he forgives you.
+      const jump = Math.sin(cl(t / 0.45) * Math.PI);
+      const sorry = t > 2.9;
+      shadow(m.x, 1 - jump * 0.3);
+      at(m.x, d.y - jump * 44, 1, 1 + jump * 0.08, sorry ? 0.04 : t > 0.6 ? -0.05 : 0);
+      if (t < 0.6) front(g, skin, { mouth: "open", l: [-116, -140], r: [116, -140] }, T);
+      else if (!sorry) front(g, skin, { mouth: "small", lx: t < 1.8 ? 0 : -1, ly: t < 1.8 ? 0.2 : -0.3, l: [34, -62], r: [-34, -70] }, T);
+      else front(g, skin, { eyes: "happy", r: [104 + Math.sin(T * 7) * 12, -150] }, T);
+      // A cross little mark by his head.
+      want.post = () => {
+        if (t < 0.7 || sorry) return;
+        const q = 1 + 0.12 * Math.sin(T * 9);
+        for (const a of [0.2, 0.2 + TAU / 4, 0.2 + TAU / 2, 0.2 + (TAU * 3) / 4]) curve(g, [96 + Math.cos(a) * 20 * q, -196 + Math.sin(a) * 20 * q, 96, -196, 96 + Math.cos(a + 1.1) * 20 * q, -196 + Math.sin(a + 1.1) * 20 * q], 7, "#ff5f6f");
+      };
+      break;
+    }
+    case "treat": {
+      // A golden pearl drops in. He catches it and chews.
+      const caught = t > 0.9;
+      const chew = caught ? Math.sin(T * 10) : 0;
+      const hop = caught ? Math.sin(cl((t - 0.9) / 0.4) * Math.PI) : 0;
+      shadow(m.x, 1 - hop * 0.2);
+      at(m.x, d.y - hop * 26, 1 + chew * 0.012, 1 + hop * 0.05 - chew * 0.015);
+      front(g, skin, caught ? { eyes: "happy", mouth: chew > 0 ? "small" : "grin", l: [-52, -58], r: [52, -58] } : { ly: -1, mouth: "open", l: [-90, -146], r: [90, -146] }, T);
+      want.post = () => {
+        const p = cl((t - 0.15) / 0.8);
+        if (p <= 0 || p >= 1) return;
+        g.save();
+        g.globalAlpha *= Math.min(1, p * 5);
+        goldPearl(g, 0, -80 - (1 - p * p) * 320, 24);
+        g.restore();
+      };
       break;
     }
     default: {

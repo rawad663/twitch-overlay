@@ -183,6 +183,14 @@ https://rawad663.github.io/twitch-overlay/?support=1200,300
 
 That source ignores the dock's Left / Top (or its scene's default spot); everything else (which card, rotation, on/off) still follows the dock. The value is clamped to the stage and a malformed one is ignored. `&guide=1` draws a box at the spot. Each such source is its own HUD copy, so this is the one case where the shared-HUD-scene advice under [OBS setup](#obs-setup) does not apply.
 
+## Boba
+
+Boba lives along the bottom of every source. He has no commands. He sits and then falls asleep when chat goes quiet, waves when someone says "boba" (and is cross if that woke him), and reacts to first messages, follows, subs, cheers and raids as their banners go up. On the HUD he walks the bottom edge between the skill bars and never stops in front of the camera.
+
+- **In front of the camera or behind it** is the source order in OBS: with the HUD above the camera he walks in front, below it he passes behind.
+- `boba=300,1200` on a source's URL sets how far left and right he walks there, for a scene whose camera is somewhere else.
+- `boba=off` leaves him off that source.
+
 ## Tallies
 
 The HUD's tally strip (default: Maps / Deaths / Mirrors) is editable from the dock's **Tallies** section — rename the label, rename the chat command, remove one, or add more. Each tally's command word doubles as its storage key (`maps` → `!map` and `!maps` both bump it). Changes push live to every open source and persist.
