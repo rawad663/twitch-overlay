@@ -76,7 +76,7 @@ try {
     await take("thanks-evil", `${fresh}hunt.event=Object.getPrototypeOf(hunt).event;hunt.event({type:"follow",user:"Priya"})`, 2.2);
     for (const [who, base] of [["evil", fresh], ["boba", boba]]) {
       await take(`gift-1-${who}`, `${base}hunt.receive("Priya",1)`, 1.1);
-      for (const [coins, when] of [[50, 1.5], [50, 2.1], [50, 4], [500, 1.4], [500, 2.4], [500, 5]]) await take(`gift-${coins}-${who}-${when}`, `${base}hunt.gifts=[];hunt.receive("Abcdefghijklmno…",${coins})`, when);
+      for (const [coins, when] of [[10, 1.5], [10, 2.1], [10, 4], [30, 1.4], [30, 2.4], [30, 5]]) await take(`gift-${coins}-${who}-${when}`, `${base}hunt.gifts=[];hunt.receive("Abcdefghijklmno…",${coins})`, when);
     }
     await take("sneak-caught", `${fresh}hunt.start("sneak")`, 4);
     await take("firefly-hop", `${boba}hunt.start("firefly")`, 1.8);

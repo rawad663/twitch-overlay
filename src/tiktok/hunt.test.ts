@@ -211,10 +211,10 @@ describe("the hunt", () => {
     expect(h.thanks).toBeNull();
   });
 
-  it("gives every gift of 50 coins or more its own turn, in order", () => {
+  it("gives every gift of 10 coins or more its own turn, in order", () => {
     const h = good();
-    gift(h, "Sam", 50);
-    gift(h, "Noor", 500);
+    gift(h, "Sam", 10);
+    gift(h, "Noor", 30);
     run(h, 2);
     expect(h.gift).toMatchObject({ name: "Sam", big: false, evil: false });
     expect(h.monster!.act).toBe("gift");
@@ -225,9 +225,18 @@ describe("the hunt", () => {
     expect(h.monster!.evil).toBe(false);
   });
 
+  it("draws the lines at 10 and 30 coins", () => {
+    for (const [coins, big] of [[9, null], [10, false], [29, false], [30, true]] as const) {
+      const h = good();
+      gift(h, "Sam", coins);
+      run(h, 1);
+      expect(h.gift?.big ?? null).toBe(big);
+    }
+  });
+
   it("saves Boba outright with a big gift, and comments can't cut the thank-you short", () => {
     const h = steady();
-    gift(h, "Noor", 500);
+    gift(h, "Noor", 30);
     run(h, 0.5);
     for (let i = 0; i < 9; i++) h.event({ type: "comment", user: `V${i}` });
     run(h, 1);
@@ -239,10 +248,10 @@ describe("the hunt", () => {
     expect(h.gift).toBeNull();
   });
 
-  it("lets a 50-coin gift finish him, after the thank-you", () => {
+  it("lets a 10-coin gift finish him, after the thank-you", () => {
     const h = steady();
     h.monster!.hp = 2;
-    gift(h, "Sam", 50);
+    gift(h, "Sam", 10);
     run(h, 4);
     expect(h.monster!.act).toBe("gift");
     run(h, 3);
@@ -253,7 +262,7 @@ describe("the hunt", () => {
   it("keeps a gift sent during the portal, and thanks for it when he is back", () => {
     const h = good();
     h.command({ cmd: "portal" });
-    gift(h, "Sam", 50);
+    gift(h, "Sam", 10);
     gift(h, "Alex", 1);
     run(h, 10);
     expect(h.gift).toBeNull();

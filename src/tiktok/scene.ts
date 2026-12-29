@@ -459,7 +459,7 @@ export class Scene {
     g.restore();
   }
 
-  /** 50 coins or more: the whole strip is theirs while he reacts beside it. */
+  /** 10 coins or more: the whole strip is theirs while he reacts beside it. */
   private thankYou(h: Hunt) {
     const g = this.g;
     const gift = h.gift!;

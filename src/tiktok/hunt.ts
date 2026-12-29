@@ -51,8 +51,8 @@ export const TUNING = {
   betExpires: 15 * 60,
   maxStars: 12,
   /** Coins in one gift, or one streak of it, for the bigger two reactions. */
-  giftMedium: 50,
-  giftBig: 500,
+  giftMedium: 10,
+  giftBig: 30,
   /** What a gift takes off Evil Boba. A big one takes everything. */
   giftDamage: { small: 2, medium: 4 },
   thanksSeconds: 3.2,
@@ -69,7 +69,7 @@ export type Cue =
   | { k: "slam" }
   /** The moment he changes. */
   | { k: "poof"; x: number; evil: boolean }
-  /** The moment a gift of 50 coins or more reaches him. */
+  /** The moment a gift of 10 coins or more reaches him. */
   | { k: "gift"; x: number; big: boolean };
 
 export interface Arrow {
@@ -110,7 +110,7 @@ export interface Bubble {
   dur: number;
 }
 
-/** A gift of 50 coins or more, while he reacts to it. */
+/** A gift of 10 coins or more, while he reacts to it. */
 export interface Gift {
   name: string;
   big: boolean;
@@ -167,7 +167,7 @@ const BIG: readonly Act[] = ["corner", "perch", "chew"];
 /** Seconds into the bit when its line lands. */
 const PUNCHLINE: Partial<Record<Act, number>> = { hide: 4.8, corner: 1.8, sneak: 3.5, chew: 1.4, peekaboo: 2.3, firefly: 4.2 };
 
-/** Seconds into the reaction when a gift of 50 coins or more reaches him. */
+/** Seconds into the reaction when a gift of 10 coins or more reaches him. */
 export const GIFT_LANDS = 1.6;
 
 const W = TIKTOK_STAGE.w;

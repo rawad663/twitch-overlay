@@ -25,7 +25,7 @@ export type Act =
   /** Asking for a follow or a share, and what he does when he gets one. */
   | "ask"
   | "react"
-  /** A gift of 50 coins or more. The strip becomes a thank-you while he does it. */
+  /** A gift of 10 coins or more. The strip becomes a thank-you while he does it. */
   | "gift"
   | "turn"
   | "cured";
@@ -90,7 +90,7 @@ export const THANKS: Record<Twin, Record<Ask, readonly string[]>> = {
   evil: { follow: ["Ugh. {n} followed.", "{n}, I said DON'T.", "Great. Another star. Thanks, {n}."], share: ["{n} told everyone!", "{n}, you snitch!"] },
   good: { follow: ["{n} is a star now!", "Yay! Thank you, {n}!", "Look up, {n}! That one's you."], share: ["{n} is bringing friends!", "Thank you, {n}!"] },
 };
-/** What he says and what the strip says for a gift of 50 coins or more, and for one of 500 or more. Thanks only: never a word that asks for one. */
+/** What he says and what the strip says for a gift of 10 coins or more, and for one of 30 or more. Thanks only: never a word that asks for one. */
 export const GIFTS: Record<Twin, Record<"medium" | "big", { says: readonly string[]; title: string; under: readonly string[] }>> = {
   evil: {
     medium: { says: ["MY HEAD!", "Who throws THAT?!", "I saw stars. Real ones."], title: "THANK YOU, {n}!", under: ["He hated every second of it.", "That one left a dent."] },
