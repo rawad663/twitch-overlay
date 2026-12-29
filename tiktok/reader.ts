@@ -96,8 +96,7 @@ export function startReader({ username, signKey, name, emit, feed, stats, status
         if (!ev || ev.type !== "gift") return;
         emit(ev);
         const label = plain(d.gift?.name ?? d.giftDetails?.giftName, 40) || "a gift";
-        const each = d.gift?.diamondCount ?? d.giftDetails?.diamondCount ?? 0;
-        feed({ kind: "gift", user: real(d.user), text: ev.count > 1 ? `${label} x${ev.count}` : label }, each * ev.count);
+        feed({ kind: "gift", user: real(d.user), text: ev.count > 1 ? `${label} x${ev.count}` : label }, ev.coins);
       });
       live.on(E.STREAM_END, () => end("the LIVE ended"));
       live.on(lib.ControlEvent.DISCONNECTED, () => end("the connection dropped"));

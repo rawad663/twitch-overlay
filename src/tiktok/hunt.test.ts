@@ -198,6 +198,74 @@ describe("the hunt", () => {
     expect(bits).toBeGreaterThan(90);
   });
 
+  const gift = (h: Hunt, user: string, coins: number) => h.event({ type: "gift", user, count: 1, coins });
+
+  it("thanks a small gift by name on the strip, and it hurts the evil twin", () => {
+    const h = steady();
+    gift(h, "Sam", 1);
+    run(h, 1);
+    expect(h.thanks?.name).toBe("Sam");
+    expect(h.gift).toBeNull();
+    expect(h.monster!.hp).toBe(TUNING.hp - TUNING.giftDamage.small);
+    run(h, 4);
+    expect(h.thanks).toBeNull();
+  });
+
+  it("gives every gift of 50 coins or more its own turn, in order", () => {
+    const h = good();
+    gift(h, "Sam", 50);
+    gift(h, "Noor", 500);
+    run(h, 2);
+    expect(h.gift).toMatchObject({ name: "Sam", big: false, evil: false });
+    expect(h.monster!.act).toBe("gift");
+    run(h, 6.5);
+    expect(h.gift).toMatchObject({ name: "Noor", big: true });
+    run(h, 9.5);
+    expect(h.gift).toBeNull();
+    expect(h.monster!.evil).toBe(false);
+  });
+
+  it("saves Boba outright with a big gift, and comments can't cut the thank-you short", () => {
+    const h = steady();
+    gift(h, "Noor", 500);
+    run(h, 0.5);
+    for (let i = 0; i < 9; i++) h.event({ type: "comment", user: `V${i}` });
+    run(h, 1);
+    expect(h.monster).toMatchObject({ act: "gift", evil: true });
+    run(h, 2);
+    expect(h.monster).toMatchObject({ act: "gift", evil: false });
+    expect(h.lastKill).toBe("Noor saved Boba");
+    run(h, 8);
+    expect(h.gift).toBeNull();
+  });
+
+  it("lets a 50-coin gift finish him, after the thank-you", () => {
+    const h = steady();
+    h.monster!.hp = 2;
+    gift(h, "Sam", 50);
+    run(h, 4);
+    expect(h.monster!.act).toBe("gift");
+    run(h, 3);
+    expect(h.lastKill).toBe("Sam saved Boba");
+    expect(h.monster).toMatchObject({ act: "cured", evil: false });
+  });
+
+  it("keeps a gift sent during the portal, and thanks for it when he is back", () => {
+    const h = good();
+    h.command({ cmd: "portal" });
+    gift(h, "Sam", 50);
+    gift(h, "Alex", 1);
+    run(h, 10);
+    expect(h.gift).toBeNull();
+    let seen = "";
+    for (let s = 0; s < 20; s += 0.1) {
+      h.tick(0.1);
+      seen += (h.gift?.name ?? "") + (h.thanks?.name ?? "");
+    }
+    expect(seen).toContain("Sam");
+    expect(seen).toContain("Alex");
+  });
+
   it("starts clean when a different LIVE begins", () => {
     const h = steady();
     h.event({ type: "follow", user: "Sam" });
@@ -239,7 +307,8 @@ describe("the feed", () => {
   });
   it("counts a gift streak once", () => {
     expect(giftEvent({ gift: { type: 1 }, repeatCount: 3 }, "Sam")).toBeNull();
-    expect(giftEvent({ gift: { type: 1 }, repeatCount: 5, repeatEnd: true }, "Sam")).toEqual({ type: "gift", user: "Sam", count: 5 });
+    expect(giftEvent({ gift: { type: 1, diamondCount: 10 }, repeatCount: 5, repeatEnd: true }, "Sam")).toEqual({ type: "gift", user: "Sam", count: 5, coins: 50 });
+    expect(giftEvent({ gift: { type: 2 } }, "Sam")).toMatchObject({ coins: 0 });
   });
   it("uses the jump in the like total", () => {
     const c = makeLikeCounter();

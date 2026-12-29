@@ -5,7 +5,7 @@
  * Everything is in his own coordinates: the origin is the ground under him and
  * he is about 230 tall.
  */
-import type { Hunt, Monster } from "./hunt";
+import { GIFT_LANDS, type Hunt, type Monster } from "./hunt";
 
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -345,6 +345,48 @@ const rig = {
   hit: 99,
 };
 
+/** Rawad, 2026-12-28: a tenth smaller than he was first drawn. */
+const SIZE = 0.9;
+
+/** A golden pearl, centred on 0,0. */
+function goldPearl(g: G, x: number, y: number, r: number) {
+  disc(g, x, y, r + 6, "#4a1a08");
+  const gold = g.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
+  gold.addColorStop(0, "#fff6c8");
+  gold.addColorStop(0.45, "#ffc94f");
+  gold.addColorStop(1, "#c9781c");
+  g.fillStyle = gold;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+  oval(g, x - r * 0.38, y - r * 0.45, r * 0.26, r * 0.15, "rgba(255,255,255,.85)", -0.6);
+}
+
+/** Sits on his whipped cream. */
+function crown(g: G, y: number) {
+  g.beginPath();
+  g.moveTo(-50, y);
+  g.lineTo(-58, y - 52);
+  g.lineTo(-27, y - 28);
+  g.lineTo(0, y - 66);
+  g.lineTo(27, y - 28);
+  g.lineTo(58, y - 52);
+  g.lineTo(50, y);
+  g.closePath();
+  g.lineJoin = "round";
+  g.strokeStyle = "#4a1a08";
+  g.lineWidth = 12;
+  g.stroke();
+  const gold = g.createLinearGradient(0, y - 66, 0, y);
+  gold.addColorStop(0, "#fff0a8");
+  gold.addColorStop(1, "#e8952a");
+  g.fillStyle = gold;
+  g.fill();
+  for (const [x, dy, c] of [[-58, -54, "#ff7d8e"], [0, -68, "#a97bff"], [58, -54, "#ff7d8e"]] as const) disc(g, x, y + dy, 8, c);
+  g.fillStyle = "rgba(255,255,255,.45)";
+  g.fillRect(-44, y - 14, 88, 5);
+}
+
 export interface Ground {
   /** Bottom edge of the camera, which is the top of the strip. */
   top: number;
@@ -357,11 +399,12 @@ export interface Ground {
 
 /** Where an arrow should land, and how high his head is, so a bubble can sit above it. */
 export function anchor(m: Monster, d: Ground): { x: number; y: number; head: number } {
-  const s = m.boss ? 1.6 : 1;
+  const s = SIZE * (m.boss ? 1.6 : 1);
   const x = cl(m.x, 60, d.w - 60);
-  if (m.act === "perch" && m.t > 0.4 && m.t < m.dur - 0.4) return { x, y: d.top - 60, head: d.top - 170 * (m.boss ? 1.1 : 0.8) };
+  if (m.act === "perch" && m.t > 0.4 && m.t < m.dur - 0.4) return { x, y: d.top - 60, head: d.top - 170 * SIZE * (m.boss ? 1.1 : 0.8) };
   if (m.act === "chew" && m.t > 0.4 && m.t < m.dur - 0.4) return { x, y: d.top + 20, head: d.top - 150 * s };
-  if (m.act === "firefly") return { x, y: d.y - 75, head: d.y - 285 };
+  if (m.act === "firefly") return { x, y: d.y - 75, head: d.y - 285 * s };
+  if (m.act === "gift" && !m.evil && m.dur > 8) return { x, y: d.y - 75, head: d.y - 300 * s };
   if (m.act === "hide" && m.t > 4.8 && m.t < 5.5) return { x, y: d.y - 150, head: d.y - 325 * s };
   if (m.act === "sign") return { x, y: d.y - 75, head: d.y - 320 * s };
   return { x, y: d.y - 75, head: d.y - 242 * s };
@@ -373,9 +416,9 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number): { landed: numb
   if (!m || m.dead > 0.35) return null;
   const hurt = m.sinceHit < 0.12;
   const t = m.t;
-  const e = m.act === "turn" ? step(t, 1, 2) : m.act === "cured" ? 1 - step(t, 0.5, 1.4) : m.evil ? 1 : 0;
+  const e = m.act === "turn" ? step(t, 1, 2) : m.act === "cured" ? 1 - step(t, 0.5, 1.4) : m.act === "gift" && h.gift?.evil && h.gift.big ? 1 - step(t, GIFT_LANDS - 0.4, GIFT_LANDS + 0.3) : m.evil ? 1 : 0;
   const skin = skinOf(e, hurt);
-  const size = (m.boss ? 1 + 0.6 * (m.act === "turn" ? e : 1) : 1) * (1 + m.dead * 1.5);
+  const size = SIZE * (m.boss ? 1 + 0.6 * (m.act === "turn" ? e : 1) : 1) * (1 + m.dead * 1.5);
   const jolt = m.sinceHit < 0.25 ? Math.sin(m.sinceHit * 90) * 12 : 0;
 
   /** Where the act wants him. */
@@ -659,6 +702,68 @@ export function drawMonster(g: G, h: Hunt, d: Ground, T: number): { landed: numb
         shadow(m.x, 1 - hop * 0.25);
         at(m.x, d.y - hop * 38, 1, 1 + hop * 0.05, 0.05 * Math.sin(T * 4));
         front(g, skin, { eyes: "happy", mouth: "open", l: [-118, -168], r: [118, -168] }, T);
+      }
+      break;
+    }
+    case "gift": {
+      const gift = h.gift;
+      const since = t - GIFT_LANDS;
+      if (!gift) break;
+      const glad = since > 0 ? Math.abs(Math.sin(since * 4.2)) * step(m.dur - t, 0, 0.5) : 0;
+      if (gift.big) {
+        // A crown comes down in the light. The evil twin fights it, and loses.
+        const fight = gift.evil && since < 0 ? step(t, 0.7, 1.5) : 0;
+        shadow(m.x, 1 - glad * 0.15);
+        at(m.x + Math.sin(T * 30) * 7 * fight, d.y - glad * 20, 1, 1 - fight * 0.12 + glad * 0.03, 0.04 * Math.sin(T * 3));
+        if (since < 0) front(g, skin, gift.evil ? { eyes: "shut", mouth: "open", l: [-60, -150], r: [60, -150] } : { ly: -1, mouth: "open", l: [-88, -130], r: [88, -130] }, T);
+        else front(g, skin, { eyes: since % 3 > 2 ? "open" : "happy", mouth: "open", l: [-118, -150 - glad * 22], r: [118, -150 - glad * 22] }, T);
+        want.post = () => {
+          const drop = step(t, gift.evil ? GIFT_LANDS + 0.3 : 0.7, GIFT_LANDS + (gift.evil ? 0.9 : 0));
+          if (drop <= 0) return;
+          g.save();
+          g.globalAlpha *= Math.min(1, drop * 3);
+          crown(g, -214 - (1 - drop) * 170);
+          g.restore();
+        };
+      } else if (gift.evil) {
+        // It lands on his head. He is flat for a second, then he sulks.
+        const flat = step(since, 0, 0.08) * (1 - step(since, 1, 1.25));
+        shadow(m.x, 1 + flat * 0.3);
+        at(m.x, d.y, 1 + flat * 0.28, 1 - flat * 0.45);
+        front(g, skin, since < 0 ? { ly: -1, mouth: t > 0.9 ? "open" : "small", l: [-96, -110], r: [96, -110] } : since < 1.1 ? { eyes: "crossed", mouth: "open", tongue: 0.4, l: [-112, -26], r: [112, -26] } : { ly: 0.3, lx: since % 2.4 > 1.6 ? -1 : 0, mouth: "small", l: [34, -62], r: [-34, -70] }, T);
+        want.post = () => {
+          if (t < 0.8) return;
+          const p = cl((t - 0.8) / (GIFT_LANDS - 0.8));
+          const gone = cl((since - 0.9) / 0.5);
+          g.save();
+          g.globalAlpha *= Math.min(1, p * 4) * (1 - gone);
+          // It bounces off to the outside, never towards the words.
+          const out = m.x < d.w / 2 ? -1 : 1;
+          goldPearl(g, out * gone * 90, -262 - (1 - p * p) * 230 - Math.sin(gone * Math.PI) * 40, 48);
+          g.restore();
+          if (since > 0.1 && since < 2.6) for (let i = 0; i < 3; i++) {
+            const a = T * 4 + (i * TAU) / 3;
+            disc(g, Math.cos(a) * 74, -238 + Math.sin(a) * 16, 8, "#ffe27a");
+          }
+        };
+      } else {
+        // A pearl nearly his own size, and he will not let go of it.
+        const have = step(since, -0.05, 0.1);
+        shadow(m.x, 1 - glad * 0.15);
+        at(m.x, d.y - glad * 18, 1, 1 + glad * 0.03, 0.05 * Math.sin(T * 3) * have);
+        front(g, skin, have < 0.5 ? { ly: -1, mouth: "open", l: [-90, -150], r: [90, -150] } : { eyes: "happy", mouth: "open", l: [-58, -50], r: [58, -50] }, T);
+        want.post = () => {
+          if (t < 0.7) return;
+          const p = cl((t - 0.7) / (GIFT_LANDS - 0.7));
+          g.save();
+          g.globalAlpha *= Math.min(1, p * 4) * step(m.dur - t, 0, 0.4);
+          goldPearl(g, 0, -48 - (1 - p * p) * 330, 58);
+          g.restore();
+          if (have > 0.5) for (const side of [-1, 1] as const) {
+            disc(g, side * 56, -50, 17, skin.ink);
+            disc(g, side * 56, -50, 11, skin.body);
+          }
+        };
       }
       break;
     }

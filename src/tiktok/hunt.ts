@@ -8,7 +8,7 @@
 import { TIKTOK_STAGE } from "@/design/stage";
 import type { Command, HuntEvent, Settings, Snapshot } from "./events";
 import { DEFAULT_SETTINGS } from "./events";
-import { ASKS, ASK_SIGNS, THANKS, type Ask } from "./taunts";
+import { ASKS, ASK_SIGNS, GIFTS, THANKS, type Ask } from "./taunts";
 import { FEELING_ODD, FOUND, HURT, HURT_CRIT, KIND, KIND_SIGNS, LINES, SIGNS, WOKEN, type Act } from "./taunts";
 
 export const TUNING = {
@@ -50,6 +50,12 @@ export const TUNING = {
   resultSeconds: 7,
   betExpires: 15 * 60,
   maxStars: 12,
+  /** Coins in one gift, or one streak of it, for the bigger two reactions. */
+  giftMedium: 50,
+  giftBig: 500,
+  /** What a gift takes off Evil Boba. A big one takes everything. */
+  giftDamage: { small: 2, medium: 4 },
+  thanksSeconds: 3.2,
 } as const;
 
 export type Cue =
@@ -62,7 +68,9 @@ export type Cue =
   | { k: "likes"; count: number }
   | { k: "slam" }
   /** The moment he changes. */
-  | { k: "poof"; x: number; evil: boolean };
+  | { k: "poof"; x: number; evil: boolean }
+  /** The moment a gift of 50 coins or more reaches him. */
+  | { k: "gift"; x: number; big: boolean };
 
 export interface Arrow {
   name: string;
@@ -102,6 +110,17 @@ export interface Bubble {
   dur: number;
 }
 
+/** A gift of 50 coins or more, while he reacts to it. */
+export interface Gift {
+  name: string;
+  big: boolean;
+  /** Which twin it was sent to. A big one turns the evil one back halfway through. */
+  evil: boolean;
+  boss: boolean;
+  title: string;
+  under: string;
+}
+
 export interface Vote {
   kind: "bet" | "curse";
   t: number;
@@ -130,6 +149,7 @@ const ACT_SECONDS: Record<Act, number> = {
   dodge: 1.3,
   ask: 5,
   react: 3,
+  gift: 6.5,
   wave: 3.2,
   peekaboo: 4.2,
   hum: 7,
@@ -146,6 +166,9 @@ const BIG: readonly Act[] = ["corner", "perch", "chew"];
 
 /** Seconds into the bit when its line lands. */
 const PUNCHLINE: Partial<Record<Act, number>> = { hide: 4.8, corner: 1.8, sneak: 3.5, chew: 1.4, peekaboo: 2.3, firefly: 4.2 };
+
+/** Seconds into the reaction when a gift of 50 coins or more reaches him. */
+export const GIFT_LANDS = 1.6;
 
 const W = TIKTOK_STAGE.w;
 const LEFT = 150;
@@ -169,6 +192,9 @@ export class Hunt {
   lastKill = "";
   settings: Settings = { ...DEFAULT_SETTINGS };
   quiet = false;
+  gift: Gift | null = null;
+  /** The thank-you on the strip's bottom row for a small gift. */
+  thanks: { name: string; t: number } | null = null;
 
   private sinceBoss = 0;
   private respawn = 0;
@@ -188,6 +214,8 @@ export class Hunt {
   private lastShot = new Map<string, number>();
   private voters = new Set<string>();
   private waiting: string[] = [];
+  private gifts: { name: string; coins: number }[] = [];
+  private toThank: string[] = [];
 
   constructor(private rnd: () => number = Math.random) {
     this.spawn(true);
@@ -208,7 +236,7 @@ export class Hunt {
         break;
       case "gift":
         this.lastComment = this.time;
-        this.shoot(ev.user, true);
+        this.receive(ev.user, ev.coins);
         break;
       case "like":
         this.cues.push({ k: "likes", count: ev.count });
@@ -232,6 +260,64 @@ export class Hunt {
     }
   }
 
+  /** Small gifts fly at him at once. Bigger ones wait their turn, so every one gets its own moment. */
+  private receive(name: string, coins: number) {
+    if (coins >= TUNING.giftMedium) {
+      const same = this.gifts.find((g) => g.name === name);
+      if (same) same.coins += coins;
+      else this.gifts.push({ name, coins });
+      return;
+    }
+    this.shoot(name, true);
+    if (!this.toThank.includes(name) && this.thanks?.name !== name) this.toThank.push(name);
+  }
+
+  private tickGifts(dt: number) {
+    const m = this.monster;
+    if (this.gift && m?.act !== "gift") this.gift = null;
+    if (!m || m.dead || this.portal > 0 || this.gift) return;
+    if (this.thanks && (this.thanks.t += dt) >= TUNING.thanksSeconds) this.thanks = null;
+    if (!this.thanks && this.toThank.length) this.thanks = { name: this.toThank.shift()!, t: 0 };
+    if (!this.gifts.length || m.act === "turn" || m.act === "cured" || m.x < LEFT || m.x > RIGHT) return;
+    const { name, coins } = this.gifts.shift()!;
+    const big = coins >= TUNING.giftBig;
+    const words = GIFTS[m.evil ? "evil" : "good"][big ? "big" : "medium"];
+    this.start("gift");
+    if (big) m.dur = 9;
+    m.toX = m.x < W / 2 ? LEFT + 25 : RIGHT - 25;
+    this.bubble = null;
+    this.gift = { name, big, evil: m.evil, boss: m.boss, title: words.title.split("{n}").join(name), under: this.pick(words.under) };
+  }
+
+  /** He steps aside to make room for the thank-you, and then it reaches him. */
+  private tickGift(m: Monster, g: Gift, dt: number) {
+    const gap = m.toX - m.x;
+    m.x += Math.sign(gap) * Math.min(Math.abs(gap), 700 * dt);
+    if (this.crossed(m, GIFT_LANDS, dt)) {
+      this.cues.push({ k: "gift", x: m.x, big: g.big });
+      if (g.evil) {
+        this.hitsToday++;
+        this.damageBy.set(g.name, (this.damageBy.get(g.name) ?? 0) + TUNING.giftDamage.medium);
+        if (g.big) {
+          m.evil = false;
+          m.boss = false;
+          this.moon = 0;
+          this.saved(g.name);
+          this.cues.push({ k: "poof", x: m.x, evil: false });
+        } else m.hp = Math.max(0, m.hp - TUNING.giftDamage.medium);
+      }
+    }
+    if (this.crossed(m, GIFT_LANDS + 1.3, dt)) this.say(this.pick(GIFTS[g.evil ? "evil" : "good"][g.big ? "big" : "medium"].says), g.name, 2.4);
+    if (m.t < m.dur) return;
+    this.gift = null;
+    if (g.big && g.boss) {
+      // A boss still ends with the door to Twitch.
+      this.monster = null;
+      this.openPortal();
+    } else if (m.evil && m.hp <= 0) this.die(g.name);
+    else this.settle();
+  }
+
   private shoot(name: string, gift: boolean) {
     const m = this.monster;
     if (!m || m.dead || m.act === "turn" || m.act === "cured" || this.arrows.length >= 10) return;
@@ -246,7 +332,7 @@ export class Hunt {
     // A first shot always lands: missing is only funny to someone who has hit it before.
     const dodged = !gift && last !== undefined && (m.act === "walk" || m.act === "rest") && this.rnd() < TUNING.dodgeChance;
     const crit = !dodged && !gift && this.rnd() < TUNING.critChance;
-    const dmg = gift ? 3 : crit ? 2 : 1;
+    const dmg = gift ? TUNING.giftDamage.small : crit ? 2 : 1;
     this.arrows.push({ name, t: 0, from, gift, dmg, crit, dodged, treat: false });
   }
 
@@ -273,11 +359,15 @@ export class Hunt {
       return;
     }
     const was = m.act;
+    // A thank-you is on: the hit counts, but it neither interrupts him nor finishes him.
+    if (was === "gift") a.dmg = Math.min(a.dmg, m.hp - 1);
+    if (a.dmg < 1) return;
     m.hp -= a.dmg;
     m.sinceHit = 0;
     this.hitsToday++;
     this.damageBy.set(a.name, (this.damageBy.get(a.name) ?? 0) + a.dmg);
     this.cues.push({ k: "hit", x: m.x, dmg: a.dmg, crit: a.crit, gift: a.gift });
+    if (was === "gift") return;
     if (m.hp <= 0) return this.die(a.name);
     const lines = was === "nap" ? WOKEN : was === "hide" || was === "corner" ? FOUND : a.crit || a.gift ? HURT_CRIT : HURT;
     if (was !== "walk" && was !== "rest") this.settle();
@@ -288,13 +378,8 @@ export class Hunt {
     const m = this.monster!;
     this.bubble = null;
     this.moon = 0;
-    this.love = 0;
-    this.warned = false;
-    this.kills++;
     const ranked = [...this.damageBy.entries()].sort((x, y) => y[1] - x[1]).map(([n]) => n);
-    const top = ranked[0] ?? lastHit;
-    this.lastKill = `${top} saved Boba`;
-    this.damageBy.clear();
+    this.saved(ranked[0] ?? lastHit);
     this.cues.push({ k: "death", x: m.x, boss: m.boss });
     if (m.boss) {
       // He goes through the portal, and Boba walks back in when it closes.
@@ -305,6 +390,14 @@ export class Hunt {
       this.scheduleBit();
       this.start("cured");
     }
+  }
+
+  private saved(by: string) {
+    this.love = 0;
+    this.warned = false;
+    this.kills++;
+    this.lastKill = `${by} saved Boba`;
+    this.damageBy.clear();
   }
 
   /* ── what Rawad does from the control page ── */
@@ -334,12 +427,15 @@ export class Hunt {
         this.openPortal();
         break;
       case "taunt":
-        if (this.monster && !this.monster.dead) this.start(c.act && c.act in ACT_SECONDS && c.act !== "turn" && c.act !== "cured" ? (c.act as Act) : this.nextTaunt());
+        if (this.monster && !this.monster.dead) this.start(c.act && c.act in ACT_SECONDS && c.act !== "turn" && c.act !== "cured" && c.act !== "gift" ? (c.act as Act) : this.nextTaunt());
         break;
       case "newlive":
         this.restore({ evil: true, moon: 0, stars: [], kills: 0, hitsToday: 0, lastKill: "", sinceBoss: 0 });
         this.vote = null;
         this.curse = null;
+        this.gifts = [];
+        this.toThank = [];
+        this.thanks = null;
         this.spawn(true);
         break;
       case "ask":
@@ -402,6 +498,7 @@ export class Hunt {
     this.damageBy.clear();
     this.arrows = [];
     this.bubble = null;
+    this.gift = null;
     this.portal = 0;
     this.respawn = 0;
   }
@@ -504,7 +601,7 @@ export class Hunt {
     else if (act === "sign") m.sign = this.rnd() < 0.5 ? (this.hitsToday === 0 ? "0 HITS TODAY. LOL" : `ONLY ${this.hitsToday} HIT${this.hitsToday === 1 ? "" : "S"} TODAY`) : this.pick(SIGNS);
     if (act === "sneak") m.dir = m.x < W / 2 ? 1 : -1;
     // These speak at their punchline instead (see tick).
-    if (act !== "sign" && act !== "cured" && act !== "turn" && act !== "ask" && act !== "react" && !(act in PUNCHLINE)) this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
+    if (act !== "sign" && act !== "cured" && act !== "turn" && act !== "ask" && act !== "react" && act !== "gift" && !(act in PUNCHLINE)) this.say(this.line(act), name, act === "nap" ? 5 : Math.min(2.8, m.dur - 0.3));
   }
 
   private line(act: Act) {
@@ -553,6 +650,7 @@ export class Hunt {
       else this.start(this.nextTaunt());
       return;
     }
+    if (m.act === "gift" && this.gift) return this.tickGift(m, this.gift, dt);
     if (m.act === "hide") {
       // Down by 0.5 s, two peeks in two places, then out with a jump in a third.
       if (this.crossed(m, 0.7, dt) || this.crossed(m, 2.6, dt) || this.crossed(m, 4.4, dt)) {
@@ -625,10 +723,11 @@ export class Hunt {
     if (this.respawn > 0 && (this.respawn -= dt) <= 0) this.spawn(false);
 
     this.tickVote(dt);
+    this.tickGifts(dt);
     this.tickMonster(dt);
 
     const m = this.monster;
-    if (m?.boss && !m.dead && (this.bossAge += dt) >= TUNING.bossStays) {
+    if (m?.boss && !m.dead && m.act !== "gift" && (this.bossAge += dt) >= TUNING.bossStays) {
       this.monster = null;
       this.openPortal();
     } else if (m && !m.boss && !m.dead && (m.act === "rest" || m.act === "walk") && this.sinceBoss >= TUNING.bossEvery + 5 * 60) this.turnEvil(true);

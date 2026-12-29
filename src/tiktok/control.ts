@@ -48,7 +48,9 @@ const FAKE: [string, () => HuntEvent][] = [
   ["Votes 2", () => ({ type: "comment", user: `Voter ${Math.floor(Math.random() * 999)}`, vote: 2 })],
   ["25 likes", () => ({ type: "like", user: user(), count: 25 })],
   ["Follows", () => ({ type: "follow", user: user() })],
-  ["Sends a gift", () => ({ type: "gift", user: user(), count: 1 })],
+  ["Sends 1 coin", () => ({ type: "gift", user: user(), count: 1, coins: 1 })],
+  ["Sends 50 coins", () => ({ type: "gift", user: user(), count: 1, coins: 50 })],
+  ["Sends 500 coins", () => ({ type: "gift", user: user(), count: 1, coins: 500 })],
 ];
 for (const [label, make] of FAKE) button("fake", label, () => send({ t: "event", ev: make() }));
 

@@ -25,6 +25,8 @@ export type Act =
   /** Asking for a follow or a share, and what he does when he gets one. */
   | "ask"
   | "react"
+  /** A gift of 50 coins or more. The strip becomes a thank-you while he does it. */
+  | "gift"
   | "turn"
   | "cured";
 
@@ -50,6 +52,7 @@ export const LINES: Record<Act, readonly string[]> = {
   eat: [],
   ask: [],
   react: [],
+  gift: [],
   turn: ["I'M BAAACK!", "Goodbye, sweet Boba.", "Did you miss me? You should."],
   cured: ["Huh? What did I do?", "Oh no. Was I evil again?", "I had the worst dream."],
 };
@@ -86,6 +89,17 @@ export const ASK_SIGNS: Record<Twin, Record<Ask, readonly string[]>> = {
 export const THANKS: Record<Twin, Record<Ask, readonly string[]>> = {
   evil: { follow: ["Ugh. {n} followed.", "{n}, I said DON'T.", "Great. Another star. Thanks, {n}."], share: ["{n} told everyone!", "{n}, you snitch!"] },
   good: { follow: ["{n} is a star now!", "Yay! Thank you, {n}!", "Look up, {n}! That one's you."], share: ["{n} is bringing friends!", "Thank you, {n}!"] },
+};
+/** What he says and what the strip says for a gift of 50 coins or more, and for one of 500 or more. Thanks only: never a word that asks for one. */
+export const GIFTS: Record<Twin, Record<"medium" | "big", { says: readonly string[]; title: string; under: readonly string[] }>> = {
+  evil: {
+    medium: { says: ["MY HEAD!", "Who throws THAT?!", "I saw stars. Real ones."], title: "THANK YOU, {n}!", under: ["He hated every second of it.", "That one left a dent."] },
+    big: { says: ["I'm me again! {n} did it!", "{n}! You saved me!"], title: "{n} SAVED BOBA!", under: ["Thank you! All the evil, gone.", "Thank you! He never stood a chance."] },
+  },
+  good: {
+    medium: { says: ["It's bigger than me!", "I'm never letting go!", "Best pearl EVER!"], title: "THANK YOU, {n}!", under: ["Boba is hugging it to sleep.", "Biggest pearl he has ever seen."] },
+    big: { says: ["I'm KING BOBA!", "All hail {n}!"], title: "THANK YOU, {n}!", under: ["Boba will never forget this.", "You just crowned a king."] },
+  },
 };
 export const KIND_SIGNS: readonly string[] = ["HI CHAT", "FREE HUGS", "DRINK WATER", "YOU ARE GREAT"];
 export const FEELING_ODD: readonly string[] = ["The moon looks big tonight...", "My tummy feels weird."];

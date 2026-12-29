@@ -4,7 +4,7 @@
  * in `Hunt`. The canvas is transparent: Rawad's camera and game show through.
  */
 import { TIKTOK_STAGE } from "@/design/stage";
-import type { Cue, Hunt } from "./hunt";
+import { TUNING, type Cue, type Hunt } from "./hunt";
 import { anchor, drawMonster, mix, type Ground } from "./monster";
 
 type G = CanvasRenderingContext2D;
@@ -35,7 +35,10 @@ export interface Layout {
 
 /** Follower stars sit left of his face, under TikTok's own profile chip. */
 const STAR_SPOTS = [[70, 190], [165, 165], [265, 205], [345, 160], [120, 265], [225, 290], [320, 255], [60, 340], [175, 365], [285, 345], [90, 430], [210, 445]] as const;
-const MOON = { x: 905, y: 285, r: 82 };
+const MOON = { x: 930, y: 312, r: 74 };
+/** Who just came in or followed: one at a time, top right above the moon, clear of his face. */
+const NOTE = { right: W - 24, y: 186, px: 34, h: 52, seconds: 2.6 };
+const GOLD = ["#fff6c8", "#ffc94f", "#e8952a", "#ff7d8e"];
 
 const EVIL = ["#7a2ff2", "#a97bff", "#14062e"];
 const SWEET = ["#ffe2ad", "#f9be7c", "#fff", "#ff7d8e"];
@@ -45,11 +48,12 @@ interface Bit { x: number; y: number; vx: number; vy: number; t: number; life: n
 export class Scene {
   private bits: Bit[] = [];
   private floats: { x: number; y: number; t: number; s: string; c: string; px: number }[] = [];
-  private shots: { t: number; text: string; landed: boolean }[] = [];
-  private pills: { t: number; s: string; x: number; y: number }[] = [];
+  private notes: { t: number; s: string; join: boolean }[] = [];
+  private confetti = 0;
   private hearts: { x: number; y: number; t: number; s: number; c: string }[] = [];
   private owedHearts = 0;
   private flash = 0;
+  private flashGold = false;
   private shake = 0;
   private T = 0;
   private dt = 0;
@@ -117,16 +121,16 @@ export class Scene {
     const mid = this.d.y - 85;
     switch (cue.k) {
       case "join":
-        this.shots.push({ t: 0, landed: false, text: cue.more ? `${cue.name} and ${cue.more} more entered the hunt` : `${cue.name} entered the hunt` });
+        this.note(cue.more ? `${cue.name} and ${cue.more} more entered the hunt` : `${cue.name} entered the hunt`, true);
         break;
       case "hit":
         this.rings.push({ x: cue.x, y: mid, t: 0, r: cue.crit || cue.gift ? 210 : 140, c: cue.gift ? gain : "#fff" });
         this.burst(cue.x, mid, cue.crit || cue.gift ? 26 : 12, cue.gift ? [gain, cream] : [violet, rune, cream]);
         if (cue.crit || cue.gift) this.shake = 0.4;
-        this.floats.push({ x: cue.x + rnd(-40, 40), y: mid - 80, t: 0, s: `${cue.crit ? "CRIT " : ""}${cue.dmg * 137}`, c: cue.gift ? gain : cue.crit ? "#fff" : rune, px: cue.crit || cue.gift ? 92 : 68 });
+        this.floats.push({ x: cue.x + rnd(-40, 40), y: mid - 80, t: 0, s: `${cue.crit ? "CRIT " : ""}${cue.dmg * 137}`, c: cue.gift ? gain : cue.crit ? "#fff" : rune, px: cue.crit || cue.gift ? 78 : 58 });
         break;
       case "miss":
-        this.floats.push({ x: cue.x, y: mid - 120, t: 0, s: "MISS", c: cream, px: 68 });
+        this.floats.push({ x: cue.x, y: mid - 120, t: 0, s: "MISS", c: cream, px: 58 });
         break;
       case "death":
         this.shake = 0.6;
@@ -134,10 +138,11 @@ export class Scene {
         break;
       case "follow":
         this.flash = 1;
-        this.pills.push({ t: 0, s: `${cue.name} joined the stars`, x: W / 2, y: this.d.top - 215 });
+        this.flashGold = false;
+        this.note(`${cue.name} joined the stars`, false);
         break;
       case "share":
-        this.pills.push({ t: 0, s: `${cue.name} called for backup`, x: W / 2, y: this.d.top - 215 });
+        this.note(`${cue.name} called for backup`, false);
         break;
       case "likes":
         this.owedHearts = Math.min(40, this.owedHearts + Math.ceil(Math.min(cue.count, 15)));
@@ -146,10 +151,30 @@ export class Scene {
         this.rings.push({ x: cue.x, y: mid, t: 0, r: 330, c: cue.evil ? rune : "#ffe2ad" }, { x: cue.x, y: mid, t: -0.12, r: 230, c: "#fff" });
         this.burst(cue.x, mid, 46, cue.evil ? EVIL : SWEET, 620);
         break;
+      case "gift":
+        this.rings.push({ x: cue.x, y: mid, t: 0, r: cue.big ? 360 : 240, c: gain });
+        this.burst(cue.x, mid - 40, cue.big ? 70 : 30, GOLD, cue.big ? 760 : 520);
+        this.shake = cue.big ? 0.5 : 0.3;
+        if (cue.big) {
+          this.flash = 1;
+          this.flashGold = true;
+          this.confetti = 4;
+        }
+        break;
       case "slam":
         this.shake = 0.5;
         break;
     }
+  }
+
+  private note(s: string, join: boolean) {
+    // In a rush the arrivals give way: a follow or a share is always shown.
+    if (this.notes.length > 3) {
+      const i = this.notes.findIndex((n, k) => k > 0 && n.join);
+      if (i > 0) this.notes.splice(i, 1);
+      else if (join) return;
+    }
+    this.notes.push({ t: 0, s, join });
   }
 
   /* ── the frame ── */
@@ -250,7 +275,7 @@ export class Scene {
     g.strokeStyle = full ? gain : rune;
     g.lineWidth = 4;
     g.stroke();
-    this.text(full ? "Hits drain the moon" : "Likes fill the moon", x, y + 130, 32, cream, "center", 330);
+    this.text(full ? "Hits drain the moon" : "Likes fill the moon", x, y + 116, 29, cream, "center", 280);
 
     if (h.curse) this.curse(h);
     g.strokeStyle = violet;
@@ -380,7 +405,9 @@ export class Scene {
     g.fillRect(0, bottom - 4, W, 4);
 
     const m = h.monster;
-    if (m && !m.dead) {
+    if (h.gift && m) this.thankYou(h);
+    else if (h.thanks && m && !m.dead) this.thankRow(h.thanks);
+    else if (m && !m.dead) {
       this.text(!m.evil ? "Boba" : m.boss ? "Big Evil Boba" : "Evil Boba", 28, bottom - 14, 40, cream, "left", 220);
       // The bar drains smoothly, and a pale chunk shows what the last hit took.
       const hp = m.evil ? cl(m.hp / m.max) : 0;
@@ -401,6 +428,82 @@ export class Scene {
     }
   }
 
+  /** A small gift: the bottom row of the strip turns gold for a moment. */
+  private thankRow({ name, t }: { name: string; t: number }) {
+    const g = this.g;
+    const { top, bottom } = this.d;
+    const k = ease(t * 4) * ease((TUNING.thanksSeconds - t) * 4);
+    g.save();
+    g.beginPath();
+    g.rect(0, top, W, bottom - top);
+    g.clip();
+    g.translate(0, (1 - k) * 60);
+    const gold = g.createLinearGradient(0, bottom - 54, 0, bottom);
+    gold.addColorStop(0, "#ffe08a");
+    gold.addColorStop(1, "#e8952a");
+    g.fillStyle = gold;
+    g.fillRect(0, bottom - 54, W, 54);
+    // A glint runs along it once.
+    const x = -200 + (t / TUNING.thanksSeconds) * (W + 500);
+    g.fillStyle = "rgba(255,255,255,.4)";
+    g.beginPath();
+    g.moveTo(x, bottom);
+    g.lineTo(x + 30, bottom - 54);
+    g.lineTo(x + 90, bottom - 54);
+    g.lineTo(x + 60, bottom);
+    g.fill();
+    this.font(42);
+    g.textAlign = "center";
+    g.fillStyle = "#2a1005";
+    g.fillText(`Thank you, ${name}!`, W / 2, bottom - 14, W - 60);
+    g.restore();
+  }
+
+  /** 50 coins or more: the whole strip is theirs while he reacts beside it. */
+  private thankYou(h: Hunt) {
+    const g = this.g;
+    const gift = h.gift!;
+    const m = h.monster!;
+    const { top, bottom } = this.d;
+    const k = ease((m.t - 0.25) * 2.5) * ease((m.dur - m.t) * 2.5);
+    if (k <= 0) return;
+    const dark = gift.evil && !gift.big;
+    const left = m.toX < W / 2;
+    g.save();
+    g.beginPath();
+    g.rect(0, top + 4, W, bottom - top - 8);
+    g.clip();
+    g.globalAlpha = k;
+    const back = g.createLinearGradient(0, top, 0, bottom);
+    back.addColorStop(0, dark ? "#1c0b3d" : "#8a3d12");
+    back.addColorStop(1, dark ? "#4c17a8" : "#e8952a");
+    g.fillStyle = back;
+    g.fillRect(0, top, W, bottom - top);
+    // Slow rays from behind him.
+    g.fillStyle = dark ? "rgba(169,123,255,.16)" : "rgba(255,240,168,.2)";
+    const cx = m.toX;
+    const cy = this.d.y - 90;
+    const rays = gift.big ? 14 : 9;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * TAU + this.T * 0.12;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + Math.cos(a) * 1200, cy + Math.sin(a) * 1200);
+      g.lineTo(cx + Math.cos(a + TAU / rays / 2) * 1200, cy + Math.sin(a + TAU / rays / 2) * 1200);
+      g.fill();
+    }
+    const room = 730;
+    const x = left ? W - 30 - room / 2 : 30 + room / 2;
+    const slide = (1 - k) * (left ? 90 : -90);
+    // Shrunk to fit rather than squeezed: long names stay readable.
+    let px = gift.big ? 100 : 88;
+    this.font(px, 700, "Barlow Condensed");
+    px = Math.min(px, (px * room) / g.measureText(gift.title).width);
+    this.text(gift.title, x + slide, top + 122, px, dark ? "#ffe08a" : "#fff", "center", room, "Barlow Condensed");
+    this.text(gift.under, x + slide * 1.6, top + 184, 42, "#fff6e0", "center", room);
+    g.restore();
+  }
+
   private barRow(h: Hunt) {
     const y = this.d.bottom + this.at.game;
     const g = this.g;
@@ -416,33 +519,33 @@ export class Scene {
     if (!b || !m || m.dead) return;
     const g = this.g;
     const a = anchor(m, this.d);
-    this.font(46);
-    const w = Math.min(980, g.measureText(b.text).width + 56);
+    this.font(40);
+    const w = Math.min(900, g.measureText(b.text).width + 48);
     const cx = m.act === "corner" ? m.x : a.x;
     const x = cl(cx - w / 2, 16, W - 16 - w);
-    const y = a.head - 100;
+    const y = a.head - 88;
     const tip = cl(cx, x + 40, x + w - 40);
     const k = pop(b.t * 4.5);
     g.save();
     g.globalAlpha = cl((b.dur - b.t) * 5);
-    g.translate(tip, y + 100);
+    g.translate(tip, y + 88);
     g.scale(k, k);
     g.rotate((1 - cl(b.t * 4.5)) * -0.07);
-    g.translate(-tip, -y - 100);
+    g.translate(-tip, -y - 88);
     const shape = (dy: number, col: string) => {
-      this.box(x, y + dy, w, 76, 24, col);
+      this.box(x, y + dy, w, 66, 21, col);
       g.beginPath();
-      g.moveTo(tip - 18, y + 72 + dy);
-      g.lineTo(tip, y + 100 + dy);
-      g.lineTo(tip + 18, y + 72 + dy);
+      g.moveTo(tip - 16, y + 62 + dy);
+      g.lineTo(tip, y + 88 + dy);
+      g.lineTo(tip + 16, y + 62 + dy);
       g.fill();
     };
     shape(7, "rgba(8,4,18,.38)");
     shape(0, m.evil ? "#efe6ff" : "#fff6e9");
     g.fillStyle = "#1d0b43";
     g.textAlign = "left";
-    this.font(46);
-    g.fillText(b.text, x + 28, y + 54, w - 56);
+    this.font(40);
+    g.fillText(b.text, x + 24, y + 47, w - 48);
     g.restore();
   }
 
@@ -482,48 +585,34 @@ export class Scene {
     const d = this.d;
     const m = h.monster;
 
-    this.shots = this.shots.filter((s) => (s.t += dt) < 1);
-    for (const s of this.shots) {
-      const p = ease(s.t);
-      const x = 1100 - p * 820;
-      const y = 150 + p * (d.top - 90);
-      const tail = g.createLinearGradient(x + 260, y - 174, x, y);
-      tail.addColorStop(0, "rgba(169,123,255,0)");
-      tail.addColorStop(1, "#fff");
-      g.strokeStyle = tail;
-      g.lineWidth = 12;
-      g.lineCap = "round";
-      g.beginPath();
-      g.moveTo(x + 260, y - 174);
-      g.lineTo(x, y);
-      g.stroke();
-      this.disc(x, y, 16, "#fff");
-      if (s.t > 0.8 && !s.landed) {
-        s.landed = true;
-        this.burst(x, y, 18, [cream, rune]);
-        this.pills.push({ t: 0, s: s.text, x: 300, y: d.top - 14 });
-      }
-    }
-
-    this.pills = this.pills.filter((p) => (p.t += dt) < 3.2);
-    this.pills.forEach((p, i) => {
-      const k = pop(p.t * 3.2);
-      this.font(48);
-      const w = Math.min(W - 40, g.measureText(p.s).width + 60);
-      g.globalAlpha = cl((3.2 - p.t) * 3);
+    const n = this.notes[0];
+    if (n) {
+      n.t += dt;
+      // Hurry along when others are waiting.
+      const secs = this.notes.length > 1 ? NOTE.seconds * 0.65 : NOTE.seconds;
+      const k = ease(n.t * 3.5) * ease((secs - n.t) * 4);
+      this.font(NOTE.px);
+      const w = Math.min(600, g.measureText(n.s).width + 44);
       g.save();
-      g.translate(cl(p.x, w / 2 + 16, W - 16 - w / 2), p.y - (this.pills.length - 1 - i) * 84);
-      g.scale(k, k);
-      this.box(-w / 2, -40, w, 74, 37, violet);
+      g.globalAlpha = k;
+      g.translate((1 - k) * 60, 0);
+      this.box(NOTE.right - w, NOTE.y - NOTE.h / 2, w, NOTE.h, NOTE.h / 2, violet);
       g.textAlign = "center";
       g.fillStyle = "#fff";
-      this.font(48);
-      g.fillText(p.s, 0, 13, w - 50);
+      this.font(NOTE.px);
+      g.fillText(n.s, NOTE.right - w / 2, NOTE.y + 11, w - 36);
       g.restore();
-      g.globalAlpha = 1;
-    });
+      if (n.t >= secs) this.notes.shift();
+    }
 
-    for (const a of h.arrows) {
+    // Gold drifting down the strip after a big gift.
+    if (this.confetti > 0) {
+      this.confetti -= dt;
+      if (Math.random() < dt * 26 && this.bits.length < 260) this.bits.push({ x: rnd(0, W), y: d.top + 8, vx: rnd(-60, 60), vy: rnd(-40, 40), t: 0, life: rnd(0.5, 0.75), r: rnd(4, 8), c: GOLD[Math.floor(rnd(0, GOLD.length))]! });
+    }
+
+    // Nothing flies across a thank-you. What was thrown still counts.
+    for (const a of h.gift ? [] : h.arrows) {
       const to = m ? anchor(m, d) : { x: W / 2, y: d.y - 75 };
       const s = a.from === "left" ? 1 : -1;
       const x0 = s > 0 ? -60 : W + 60;
@@ -537,7 +626,7 @@ export class Scene {
         this.disc(x, y, a.gift ? 30 : 22, cream);
         this.disc(x, y, a.gift ? 25 : 17, a.gift ? gain : "#6e3a26");
         this.disc(x - 6, y - 7, 5, "#fff");
-        this.text(a.name, cl(x - s * 40, 130, W - 130), y - 38, 52, "#fff", "center", 420);
+        this.text(a.name, cl(x - s * 40, 130, W - 130), y - 34, 44, "#fff", "center", 380);
         continue;
       }
       g.save();
@@ -564,7 +653,7 @@ export class Scene {
       g.lineTo(12, 20);
       g.fill();
       g.restore();
-      this.text(a.name, cl(x - s * 70, 130, W - 130), y - 38, 52, "#fff", "center", 420);
+      this.text(a.name, cl(x - s * 70, 130, W - 130), y - 34, 44, "#fff", "center", 380);
     }
 
     // The air around him: dark wisps off the evil one, sparkles off Boba.
@@ -668,7 +757,7 @@ export class Scene {
     if (this.flash > 0) {
       this.flash -= dt * 1.1;
       g.globalAlpha = cl(this.flash);
-      g.strokeStyle = rune;
+      g.strokeStyle = this.flashGold ? gain : rune;
       g.lineWidth = 44;
       g.strokeRect(0, 0, W, d.bottom + this.at.game + this.at.bar);
       g.globalAlpha = 1;

@@ -75,7 +75,8 @@ export function voteOf(data: ChatData): 1 | 2 | undefined {
 export function giftEvent(data: GiftData, user: string): HuntEvent | null {
   const streak = (data.gift?.type ?? data.giftDetails?.giftType) === 1;
   if (streak && !data.repeatEnd) return null;
-  return { type: "gift", user, count: Math.max(1, Math.floor(data.repeatCount ?? 1)) };
+  const count = Math.max(1, Math.floor(data.repeatCount ?? 1));
+  return { type: "gift", user, count, coins: count * Math.max(0, data.gift?.diamondCount ?? data.giftDetails?.diamondCount ?? 0) };
 }
 
 /** TikTok skips like batches on busy streams, so the jump in the running total is used when it is there. */

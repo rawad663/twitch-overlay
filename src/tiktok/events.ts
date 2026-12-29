@@ -10,7 +10,8 @@ export type HuntEvent =
   | { type: "like"; user: string; count: number }
   | { type: "follow"; user: string }
   | { type: "share"; user: string }
-  | { type: "gift"; user: string; count: number }
+  /** `coins` is the whole gift: a streak of ten Roses is 10. 0 when TikTok did not say. */
+  | { type: "gift"; user: string; count: number; coins: number }
   | { type: "followers"; count: number };
 
 export type Command =
