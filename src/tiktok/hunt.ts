@@ -185,7 +185,6 @@ export class Hunt {
   moon = 0;
   portal = 0;
   curse: { kind: "webs" | "slime"; left: number } | null = null;
-  followers: number | null = null;
   stars: string[] = [];
   kills = 0;
   hitsToday = 0;
@@ -245,7 +244,6 @@ export class Hunt {
         else this.moon = Math.min(1, this.moon + ev.count / TUNING.likesPerMoon);
         break;
       case "follow":
-        if (this.followers !== null) this.followers++;
         this.stars = [...this.stars.filter((s) => s !== ev.user), ev.user].slice(-TUNING.maxStars);
         this.cues.push({ k: "follow", name: ev.user });
         this.thank("follow", ev.user);
@@ -253,9 +251,6 @@ export class Hunt {
       case "share":
         this.cues.push({ k: "share", name: ev.user });
         this.thank("share", ev.user);
-        break;
-      case "followers":
-        this.followers = ev.count;
         break;
     }
   }

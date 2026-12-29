@@ -30,7 +30,6 @@ export interface Layout {
   cam: number;
   strip: number;
   game: number;
-  bar: number;
 }
 
 /** Follower stars sit left of his face, under TikTok's own profile chip. */
@@ -201,7 +200,6 @@ export class Scene {
     const mark = drawMonster(g, h, this.d, this.T);
     // A puff of dust where he lands.
     if (mark && mark.landed === mark.landed) for (let i = 0; i < 7; i++) this.bits.push({ x: mark.landed + rnd(-70, 70), y: this.d.y + rnd(-4, 4), vx: rnd(-150, 150), vy: rnd(-190, -110), t: 0, life: rnd(0.3, 0.55), r: rnd(4, 9), c: "rgba(214,196,255,.55)" });
-    this.barRow(h);
     this.effects(h, dt);
     this.bubble(h);
     this.voteCard(h);
@@ -504,15 +502,6 @@ export class Scene {
     g.restore();
   }
 
-  private barRow(h: Hunt) {
-    const y = this.d.bottom + this.at.game;
-    const g = this.g;
-    g.fillStyle = this.c.violet;
-    g.fillRect(0, y, W, this.at.bar);
-    this.text(h.followers === null ? "Follow and join the stars" : `${h.followers.toLocaleString("en-US")} followers`, 30, y + 57, 50, "#fff", "left", 520);
-    this.text(h.lastKill || (h.monster && !h.monster.evil ? "Boba is safe. For now." : "Boba needs saving"), W - 30, y + 55, 38, this.c.cream, "right", 470);
-  }
-
   private bubble(h: Hunt) {
     const b = h.bubble;
     const m = h.monster;
@@ -730,7 +719,7 @@ export class Scene {
 
     if (this.owedHearts >= 1 && Math.random() < dt * 22) {
       this.owedHearts--;
-      this.hearts.push({ x: rnd(900, 1030), y: d.bottom + this.at.game + this.at.bar, t: 0, s: rnd(0.7, 1.3), c: ["#ff5f8f", rune, "#fff"][Math.floor(rnd(0, 3))]! });
+      this.hearts.push({ x: rnd(900, 1030), y: d.bottom + this.at.game, t: 0, s: rnd(0.7, 1.3), c: ["#ff5f8f", rune, "#fff"][Math.floor(rnd(0, 3))]! });
     }
     // Each like flies into the moon, or into Evil Boba, who can't stand it.
     const goal = m && m.evil && !m.dead ? { x: cl(m.x, 60, W - 60), y: d.y - 90 } : MOON;
@@ -759,7 +748,7 @@ export class Scene {
       g.globalAlpha = cl(this.flash);
       g.strokeStyle = this.flashGold ? gain : rune;
       g.lineWidth = 44;
-      g.strokeRect(0, 0, W, d.bottom + this.at.game + this.at.bar);
+      g.strokeRect(0, 0, W, d.bottom + this.at.game);
       g.globalAlpha = 1;
     }
   }

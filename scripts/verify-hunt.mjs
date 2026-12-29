@@ -28,8 +28,17 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`${at}/?backdrop=1`);
   await page.waitForFunction(() => window.hunt && window.hunt.time > 1);
-  await page.waitForFunction(() => window.hunt.followers === 1204, null, { timeout: 5000 }).catch(() => {});
-  check("events reach the overlay", (await page.evaluate(() => window.hunt.followers)) !== null);
+  await page.evaluate(() => {
+    const { hunt } = window;
+    const take = hunt.event;
+    hunt.event = function (ev) {
+      window.heard = (window.heard ?? 0) + 1;
+      return take.call(this, ev);
+    };
+  });
+  await page.waitForFunction(() => window.heard > 0, null, { timeout: 15000 }).catch(() => {});
+  check("events reach the overlay", (await page.evaluate(() => window.heard)) > 0);
+  await page.evaluate(() => delete window.hunt.event);
 
   const control = await browser.newPage();
   control.on("pageerror", (e) => errors.push(e.message));

@@ -4,7 +4,7 @@
  *
  *   ?backdrop=1   stand-ins for the camera and game (testing)
  *   ?part=strip   only the strip, for a source that can't be transparent
- *   ?cam= ?strip= ?game= ?bar=   heights in 1080x1920 pixels
+ *   ?cam= ?strip= ?game=   heights in 1080x1920 pixels
  *   ?fps=30       60 by default; 30 leaves more of the PC to the game
  */
 import { TIKTOK_STAGE } from "@/design/stage";
@@ -17,7 +17,7 @@ const num = (key: string, fallback: number) => {
   const n = Number(params.get(key));
   return Number.isFinite(n) && n > 0 ? n : fallback;
 };
-const layout = { cam: num("cam", TIKTOK_STAGE.cam), strip: num("strip", TIKTOK_STAGE.strip), game: num("game", TIKTOK_STAGE.game), bar: num("bar", TIKTOK_STAGE.bar) };
+const layout = { cam: num("cam", TIKTOK_STAGE.cam), strip: num("strip", TIKTOK_STAGE.strip), game: num("game", TIKTOK_STAGE.game) };
 const only = params.get("part") === "strip";
 
 const canvas = document.getElementById("hunt") as HTMLCanvasElement;

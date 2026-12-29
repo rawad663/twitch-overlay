@@ -346,7 +346,7 @@ With the Aitum Vertical plugin (OBS 33 build), OBS has a second, portrait canvas
 | Overlay setting | What it does |
 |---|---|
 | `?part=strip` | Only the strip, 1080x240, if LIVE Studio can't show a transparent page |
-| `?cam=640&strip=240&game=608&bar=84` | Heights in 1080x1920 pixels, to match the scene |
+| `?cam=640&strip=240&game=608` | Heights in 1080x1920 pixels, to match the scene |
 | `?fps=60` | 30 by default, to leave the PC to the game |
 
 Optional, all git-ignored: `tiktok/.env` (`TIKTOK_USERNAME`, `PORT`, `EULER_API_KEY`) and `tiktok/data/blocked-names.txt` (one word a line; a viewer name containing it shows as "A viewer", on top of the built-in English filter).

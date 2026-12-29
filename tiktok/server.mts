@@ -118,7 +118,8 @@ const publish = () => {
 const emit = (ev: HuntEvent) => {
   if (ev.type === "followers") followers = ev.count;
   if (ev.type === "follow" && followers !== null) followers++;
-  all("hunt", { t: "event", ev });
+  // The total is for the feed panel only: the overlay leaves it to TikTok's own follower goal.
+  if (ev.type !== "followers") all("hunt", { t: "event", ev });
   if (ev.type === "followers" || ev.type === "follow") change({ followers });
 };
 
@@ -161,7 +162,6 @@ sockets.on("connection", (ws) => {
       send(ws, { t: "settings", settings });
       if (m.role === "hunt") {
         if (snapshot) send(ws, { t: "snapshot", snapshot });
-        if (followers !== null) send(ws, { t: "event", ev: { type: "followers", count: followers } });
       }
       if (m.role === "feed") {
         send(ws, { t: "stats", stats });
