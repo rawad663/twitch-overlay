@@ -6,16 +6,16 @@ import { drawMonster } from "@/tiktok/monster";
 import type { Pet } from "../pet/pet";
 import s from "../overlay.module.css";
 
-/** Head room above him, in his own size: a crown or a pearl falls from here. */
-const ROOM = 440;
+/** The HUD's band: tall enough for a jump onto the support card, with a crown still falling from above. */
+const BAND = 470;
 
 /**
- * Boba's canvas: a band across the bottom of the stage, only as tall as he
- * needs. It runs its own rAF loop, like every other moving thing here.
+ * Boba's canvas: a band across the bottom of the stage, on the HUD, and
+ * the whole stage on the scenes, where he climbs. It runs its own rAF loop, like every other moving thing here.
  */
 export function PetLayer({ pet, spot, visible, hidden }: { pet: Pet; spot: PetSpot; visible: boolean; hidden: boolean }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const h = Math.min(STAGE_H, Math.ceil(ROOM * spot.scale) + STAGE_H - spot.floor);
+  const h = spot.climb ? STAGE_H : BAND;
   const off = hidden || !visible;
 
   useEffect(() => {
@@ -23,8 +23,8 @@ export function PetLayer({ pet, spot, visible, hidden }: { pet: Pet; spot: PetSp
     if (!g || off) return;
     pet.shown(Date.now());
     const k = spot.scale;
-    const ground = (h - (STAGE_H - spot.floor)) / k;
-    const at = { top: 0, y: ground, bottom: ground, w: STAGE_W / k };
+    const top = STAGE_H - h;
+    const at = { top: 0, y: 0, bottom: 0, w: STAGE_W / k };
     // He is placed in stage pixels and drawn in his own.
     const drawn = { ...pet.monster };
     let last = performance.now();
@@ -35,7 +35,8 @@ export function PetLayer({ pet, spot, visible, hidden }: { pet: Pet; spot: PetSp
       last = t;
       T += dt;
       pet.tick(dt, Date.now());
-      Object.assign(drawn, pet.monster, { x: pet.monster.x / k });
+      at.y = at.bottom = (pet.base - top) / k;
+      Object.assign(drawn, pet.monster, { x: pet.monster.x / k, lift: (pet.monster.lift ?? 0) / k });
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, STAGE_W, h);
       g.setTransform(k, 0, 0, k, 0, 0);

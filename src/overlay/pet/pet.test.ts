@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CHILL_ZONES, HUD_LANES, PET_SPOT, POE_ZONES, petSpot } from "@/design/stage";
-import { PET, Pet } from "./pet";
+import { CHILL_ZONES, HUD_LANES, PET_SPOT, POE_ZONES, petSpot, type PetSpot } from "@/design/stage";
+import { CLASSES, PET, Pet } from "./pet";
 
 const MIN = 60_000;
-function make(seed = 7) {
+function make(seed = 7, spot: PetSpot = PET_SPOT.hud) {
   let s = seed;
   const random = () => (s = (s * 16807) % 2147483647) / 2147483647;
   let now = 1_000_000;
-  const pet = new Pet(PET_SPOT.hud, now, null, random);
+  const pet = new Pet(spot, now, null, random);
   const run = (seconds: number, each?: () => void) => {
     for (let i = 0; i < seconds * 10; i++) {
       now += 100;
@@ -56,13 +56,89 @@ describe("Boba on Twitch", () => {
     run(3600, () => {
       if (ticks++ % 300 === 0) chat();
       const { act, x } = pet.monster;
-      if (act === "stroll" || act === "walk") moving++;
+      if (act === "stroll" || act === "walk" || act === "zoom") moving++;
       if (act === "rest") expect(x <= a || x >= b).toBe(true);
       expect(x).toBeGreaterThanOrEqual(PET_SPOT.hud.from);
       expect(x).toBeLessThanOrEqual(PET_SPOT.hud.to);
     });
     expect(moving / ticks).toBeGreaterThan(0.03);
-    expect(moving / ticks).toBeLessThan(0.25);
+    expect(moving / ticks).toBeLessThan(0.3);
+  });
+
+  it("climbs onto the chat box, sits there, and comes back down", () => {
+    for (const spot of [PET_SPOT.chill, PET_SPOT.away] as PetSpot[]) {
+      for (const seed of [3, 7, 11, 19]) {
+        const { pet, run, chat } = make(seed, spot);
+        chat();
+        pet.play("climb");
+        let sat = 0;
+        let lowest: number = spot.floor;
+        run(110, () => {
+          if (pet.monster.act === "dangle") {
+            sat++;
+            expect(pet.y).toBe(spot.climb!.top.y);
+            expect(pet.monster.x).toBe(spot.climb!.top.x);
+          }
+          lowest = Math.max(lowest, pet.y);
+          expect(pet.monster.lift).toBeGreaterThanOrEqual(0);
+        });
+        expect(sat).toBeGreaterThan(250);
+        expect(lowest).toBe(spot.floor);
+        expect(pet.y).toBe(spot.floor);
+      }
+    }
+  });
+
+  it("holds a reaction until he has landed, and stays on his perch for it", () => {
+    const { pet, run, chat } = make(3, PET_SPOT.chill);
+    chat();
+    pet.play("climb");
+    run(200, () => {
+      if (pet.monster.act === "air" && pet.y < 600) pet.alert("follow");
+      if (pet.monster.act === "react") expect(pet.y === pet.base).toBe(true);
+    });
+    expect(pet.y).toBe(PET_SPOT.chill.floor);
+  });
+
+  it("gets down before he starts anything else", () => {
+    const { pet, run, chat } = make(3, PET_SPOT.chill);
+    chat();
+    pet.play("climb");
+    run(200, () => {
+      if (pet.monster.act === "dangle") pet.play("zoomies");
+      if (pet.monster.act === "zoom") expect(pet.y).toBe(PET_SPOT.chill.floor);
+    });
+    expect(pet.y).toBe(PET_SPOT.chill.floor);
+  });
+
+  it("turns into each class and back", () => {
+    for (const c of CLASSES) {
+      const { pet, run, chat } = make();
+      chat();
+      pet.play("class", c);
+      expect(pet.monster.act).toBe("class");
+      expect(pet.monster.sign).toBe(c);
+      run(9);
+      expect(pet.monster.act).toBe("rest");
+    }
+  });
+
+  it("gets on the support card when it stands on his floor, and drops when it goes", () => {
+    const { pet, run, chat } = make();
+    chat();
+    pet.card({ x: 500, y: 900 });
+    pet.play("card");
+    run(8);
+    expect(pet.monster.act).toBe("dangle");
+    expect(pet.y).toBe(900);
+    pet.card(null);
+    run(4);
+    expect(pet.y).toBe(PET_SPOT.hud.floor);
+    // a card up in the corner is not somewhere to climb
+    pet.card({ x: 40, y: 300 });
+    run(10);
+    pet.play("card");
+    run(10, () => expect(pet.y).toBe(PET_SPOT.hud.floor));
   });
 
   it("finishes his walk after a reaction", () => {

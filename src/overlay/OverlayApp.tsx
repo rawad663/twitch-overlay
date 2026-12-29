@@ -181,6 +181,10 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
   const hudYields = !scene && (awayUp || sceneOnAir);
   const handsOff = useLatest(hudYields);
   const [cardRev, setCardRev] = useState(0);
+  // A card standing on Boba's floor is something for him to climb, and to fall off when it goes.
+  const cardX = params.support?.x ?? cards.library.x;
+  const cardY = params.support?.y ?? cards.library.y;
+  const cardUp = !scene && cardsOn && !!cards.card && !hudYields;
   const cardUrls = useCardImageUrls(cardSrcs(cards.library.cards), { token, clientId }, cardRev);
 
   /* ── settings: URL params seed, saved settings win ── */
@@ -231,6 +235,7 @@ export function OverlayApp({ params }: { params: OverlayParams }) {
     if (!window.obsstudio) (window as unknown as { boba: Pet }).boba = pet;
     return () => void off();
   }, [pet, director]);
+  useEffect(() => pet?.card(cardUp ? { x: cardX, y: cardY } : null), [pet, cardUp, cardX, cardY]);
   const petHears = useCallback(
     (m: ParsedMessage) => {
       if (!pet || m.kind !== "chat" || CONFIG.chatHide.includes(m.login)) return;

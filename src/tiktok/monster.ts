@@ -34,9 +34,11 @@ interface Skin {
   light: string;
   /** How far the cream and straw are lagging behind him. */
   jx: number;
+  /** How far he is turned to one side, in radians. */
+  phi: number;
 }
 
-const LOOKS: Record<Exclude<keyof Skin, "e" | "jx">, [number, number]> = {
+const LOOKS: Record<Exclude<keyof Skin, "e" | "jx" | "phi">, [number, number]> = {
   light: [0xffd9a6, 0x9c63ff],
   body: [0xf9be7c, 0x7a2ff2],
   shade: [0xe39a52, 0x4c17a8],
@@ -47,7 +49,7 @@ const LOOKS: Record<Exclude<keyof Skin, "e" | "jx">, [number, number]> = {
 };
 export const mix = (a: number, b: number, k: number, alpha = 1) => `rgba(${[16, 8, 0].map((s) => Math.round(((a >> s) & 255) * (1 - k) + ((b >> s) & 255) * k)).join(",")},${alpha})`;
 function skinOf(e: number, hurt: boolean): Skin {
-  const s = { e, jx: 0 } as Skin;
+  const s = { e, jx: 0, phi: 0 } as Skin;
   for (const k of Object.keys(LOOKS) as (keyof typeof LOOKS)[]) s[k] = hurt ? "#fff" : mix(LOOKS[k][0], LOOKS[k][1], e);
   return s;
 }
@@ -94,6 +96,8 @@ interface Face {
   /** 0 to 1: how far his hands are over his eyes. */
   cover?: number;
   legs?: number;
+  /** -1 to 1: turned to walk left or right. */
+  turn?: number;
 }
 
 function oval(g: G, x: number, y: number, rx: number, ry: number, c: string, tilt = 0) {
@@ -102,26 +106,39 @@ function oval(g: G, x: number, y: number, rx: number, ry: number, c: string, til
   g.fillStyle = c;
   g.fill();
 }
-function arm(g: G, s: Skin, side: 1 | -1, to: [number, number], spread: number) {
-  const p: [number, number, number, number, number, number] = [side * 72, -84, (to[0] + side * 116) / 2, (to[1] - 66) / 2, to[0], to[1]];
-  curve(g, p, 34, s.ink);
+/** A short, thick arm that ends in a mitten, like the emotes. `to` aims it; it never stretches. */
+function arm(g: G, s: Skin, from: [number, number], to: [number, number], spread: number) {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(len, 50);
+  const hx = from[0] + (dx / len) * reach;
+  const hy = from[1] + (dy / len) * reach;
+  line(g, [from[0], from[1], hx, hy], 38, s.ink);
+  disc(g, hx, hy, 23, s.ink);
   if (s.e > 0.5) {
     // Claws, for the evil one.
-    const up = to[1] < -70 ? 1 : -1;
+    const q0 = Math.atan2(dy, dx);
     for (const a of [-0.6, 0, 0.6]) {
-      const q = (-Math.PI / 2) * up + a + spread;
-      line(g, [to[0], to[1], to[0] + Math.cos(q) * 27, to[1] + Math.sin(q) * 27], 9, CREAM);
+      const q = q0 + a + spread;
+      line(g, [hx + Math.cos(q) * 12, hy + Math.sin(q) * 12, hx + Math.cos(q) * 35, hy + Math.sin(q) * 35], 9, CREAM);
     }
   }
-  curve(g, p, 23, s.body);
+  line(g, [from[0], from[1], hx, hy], 26, s.body);
+  disc(g, hx, hy, 17, s.body);
+  oval(g, hx - 5, hy - 7, 6, 3.5, "rgba(255,255,255,.32)", -0.5);
 }
 
 /** Everything but the face. `behind` is the view from the back. */
 function cup(g: G, s: Skin, legs: number, behind = false) {
-  for (const [x, up] of [[-34, legs], [34, -legs]] as const) {
-    const y = -15 - Math.max(0, up) * 15;
-    oval(g, x, y, 25, 15, s.ink);
-    oval(g, x, y - 1, 19, 9.5, s.shade);
+  const phi = behind ? 0 : s.phi;
+  const sp = Math.sin(phi);
+  // Stubby feet. Turned, they line up and step out ahead of him.
+  for (const [x0, up] of [[-34, legs], [34, -legs]] as const) {
+    const x = x0 * (1 - Math.abs(sp) * 0.5) + sp * (up * 20 + 8);
+    const y = -14 - Math.max(0, up) * 15;
+    oval(g, x, y, 26 + Math.abs(sp) * 5, 16, s.ink);
+    oval(g, x + sp * 3, y - 1, 20 + Math.abs(sp) * 5, 10, s.shade);
   }
   const k = behind ? -1 : 1;
   // The straw and the whipped cream, which lag a little behind the cup.
@@ -130,7 +147,7 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
   g.rotate(s.jx * 0.007);
   g.translate(0, 170);
   g.save();
-  g.translate(k * 42, -196);
+  g.translate(behind ? -42 : 60 * Math.sin(0.775 + phi), -196);
   g.rotate(k * 0.24 + s.jx * 0.006);
   g.fillStyle = s.ink;
   g.fillRect(-17, -40, 34, 62);
@@ -144,9 +161,9 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
   g.fillRect(-8, -34, 5, 54);
   g.restore();
   const puffs = [[-36, -190, 15], [18, -192, 19], [-10, -199, 23], [2, -220, 14]] as const;
-  for (const [x, y, r] of puffs) disc(g, k * x, y, r + 6, s.ink);
-  for (const [x, y, r] of puffs) disc(g, k * x, y, r, s.cream);
-  for (const [x, y, r] of puffs) disc(g, k * x - r * 0.3, y - r * 0.35, r * 0.3, "rgba(255,255,255,.55)");
+  for (const [x, y, r] of puffs) disc(g, (k * x + sp * 8), y, r + 6, s.ink);
+  for (const [x, y, r] of puffs) disc(g, (k * x + sp * 8), y, r, s.cream);
+  for (const [x, y, r] of puffs) disc(g, (k * x + sp * 8) - r * 0.3, y - r * 0.35, r * 0.3, "rgba(255,255,255,.55)");
   curve(g, [-22, -190, -24, -206, -10, -216], 3, s.shade);
   curve(g, [6, -186, 8, -204, 2, -212], 3, s.shade);
   g.restore();
@@ -198,9 +215,14 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
   g.stroke();
   g.globalAlpha /= 0.8;
   if (!behind) {
-    for (const [x, y, rx, ry, tilt] of [[-40, -50, 13, 13, 0], [40, -50, 13, 13, 0], [0, -27, 15, 14, 0], [-72, -30, 9, 14, -0.3], [72, -30, 9, 14, 0.3]] as const) {
-      oval(g, x, y, rx, ry, s.pearl, tilt);
-      disc(g, x - rx * 0.3, y - ry * 0.35, rx * 0.26, "rgba(255,255,255,.28)");
+    // Pearls all the way round him, so new ones come into view as he turns.
+    for (const [at, y, r] of [[-0.47, -50, 13], [0.47, -50, 13], [0, -27, 14.5], [-0.96, -30, 14], [0.96, -30, 14], [-1.9, -48, 13], [1.9, -48, 13], [Math.PI, -28, 14]] as const) {
+      const a = at + phi;
+      const rx = r * Math.cos(a);
+      if (rx < 1.5) continue;
+      const x = 88 * Math.sin(a);
+      oval(g, x, y, rx, r, s.pearl, Math.sin(a) * 0.35);
+      disc(g, x - rx * 0.3, y - r * 0.35, rx * 0.26, "rgba(255,255,255,.28)");
     }
   }
   // The shine plush fabric never has, and the emotes always do.
@@ -230,13 +252,32 @@ function cup(g: G, s: Skin, legs: number, behind = false) {
 
 function paint(g: G, s: Skin, f: Face, T: number) {
   const evil = s.e > 0.5;
+  // He turns like a cup would: everything on his front slides round it.
+  const phi = cl(f.turn ?? 0, -1, 1) * 0.6;
+  s.phi = phi;
+  const round = (x: number): [number, number] => {
+    const a = Math.asin(x / 80) + phi;
+    return [80 * Math.sin(a), Math.cos(a)];
+  };
+  const l = f.l ?? [-104, -44];
+  const r = f.r ?? [104, -44];
+  const limb = (side: 1 | -1, to: [number, number], spread: number) => {
+    const x = side * 74 * Math.cos(phi);
+    arm(g, s, [x, -88], [x + (to[0] - side * 74) * Math.cos(phi), to[1]], spread);
+  };
+  // The arm on his far side goes behind him.
+  const far = phi > 0.12 ? 1 : phi < -0.12 ? -1 : 0;
+  if (far === 1) limb(1, r, -(f.fingers ?? 0));
+  if (far === -1) limb(-1, l, f.fingers ?? 0);
   cup(g, s, f.legs ?? 0);
   if (s.e < 1) {
     g.save();
     g.globalAlpha *= 1 - s.e;
-    for (const x of [-58, 58]) {
-      oval(g, x, -93, 13, 9, "#ff7d8e");
-      oval(g, x - 4, -96, 4, 2, "rgba(255,255,255,.6)");
+    for (const x0 of [-58, 58]) {
+      const [x, k] = round(x0);
+      if (k < 0.2) continue;
+      oval(g, x, -93, 13 * k, 9, "#ff7d8e");
+      oval(g, x - 4 * k, -96, 4 * k, 2, "rgba(255,255,255,.6)");
     }
     g.restore();
   }
@@ -245,41 +286,49 @@ function paint(g: G, s: Skin, f: Face, T: number) {
   // A blink closes and opens over a sixth of a second, not in one frame.
   const phase = (T % 3.7) / 0.17;
   const lid = eyes === "open" && phase < 1 ? Math.sin(phase * Math.PI) : 0;
-  [-37, 37].forEach((x, i) => {
-    const y = -119;
-    if (lid > 0.85 || eyes === "shut" || (eyes === "wink" && i === 1)) return curve(g, [x - 18, y, x, y + 15, x + 18, y], 7, s.ink);
-    if (eyes === "happy") return curve(g, [x - 18, y + 8, x, y - 20, x + 18, y + 8], 8, s.ink);
-    const px = eyes === "crossed" ? (i ? -8 : 8) : (f.lx ?? 0) * 7;
-    const py = eyes === "crossed" ? 4 : (f.ly ?? 0) * 7;
-    if (evil) disc(g, x, y, 40, "rgba(255,224,138,.16)");
+  [-37, 37].forEach((x0, i) => {
+    const [x, k] = round(x0);
+    if (k < 0.15) return;
     g.save();
-    g.translate(x, y);
-    g.scale(1, 1 - lid * 0.9);
-    oval(g, 0, 0, 24, 27, s.ink);
-    if (evil) {
-      const iris = g.createRadialGradient(0, 2, 2, 0, 0, 22);
-      iris.addColorStop(0, "#fff3c4");
-      iris.addColorStop(1, "#ffc94f");
-      g.fillStyle = iris;
-      g.beginPath();
-      g.ellipse(0, 0, 19, 22, 0, 0, TAU);
-      g.fill();
-      oval(g, px, py, 6, 15, INK);
-      disc(g, px - 7, -9, 4, "#fff");
-    } else {
-      oval(g, 0, 0, 20, 23, "#5b2a18");
-      oval(g, 3, 11, 12, 8, "#a35c38");
-      disc(g, -6 + px, -9 + py, 8.5, "#fff");
-      disc(g, -9 + px, 6 + py, 3.5, "#fff");
-      disc(g, 8 + px * 0.5, 10 + py * 0.5, 2, "rgba(255,255,255,.7)");
+    g.translate(x, -119);
+    g.scale(k, 1);
+    if (lid > 0.85 || eyes === "shut" || (eyes === "wink" && i === 1)) curve(g, [-18, 0, 0, 15, 18, 0], 7, s.ink);
+    else if (eyes === "happy") curve(g, [-18, 8, 0, -20, 18, 8], 8, s.ink);
+    else {
+      const px = eyes === "crossed" ? (i ? -8 : 8) : (f.lx ?? 0) * 7;
+      const py = eyes === "crossed" ? 4 : (f.ly ?? 0) * 7;
+      if (evil) disc(g, 0, 0, 40, "rgba(255,224,138,.16)");
+      g.scale(1, 1 - lid * 0.9);
+      oval(g, 0, 0, 24, 27, s.ink);
+      if (evil) {
+        const iris = g.createRadialGradient(0, 2, 2, 0, 0, 22);
+        iris.addColorStop(0, "#fff3c4");
+        iris.addColorStop(1, "#ffc94f");
+        g.fillStyle = iris;
+        g.beginPath();
+        g.ellipse(0, 0, 19, 22, 0, 0, TAU);
+        g.fill();
+        oval(g, px, py, 6, 15, INK);
+        disc(g, px - 7, -9, 4, "#fff");
+      } else {
+        oval(g, 0, 0, 20, 23, "#5b2a18");
+        oval(g, 3, 11, 12, 8, "#a35c38");
+        disc(g, -6 + px, -9 + py, 8.5, "#fff");
+        disc(g, -9 + px, 6 + py, 3.5, "#fff");
+        disc(g, 8 + px * 0.5, 10 + py * 0.5, 2, "rgba(255,255,255,.7)");
+      }
     }
     g.restore();
   });
   if (evil && eyes !== "shut") {
-    line(g, [-66, -152, -18, -136], 11, s.ink);
-    line(g, [66, -152, 18, -136], 11, s.ink);
+    line(g, [round(-66)[0], -152, round(-18)[0], -136], 11, s.ink);
+    line(g, [round(66)[0], -152, round(18)[0], -136], 11, s.ink);
   }
 
+  const [mx, mk] = round(0);
+  g.save();
+  g.translate(mx, 0);
+  g.scale(mk, 1);
   const mouth = f.mouth ?? "grin";
   if (mouth === "small" || (mouth === "grin" && !evil)) curve(g, [-13, -96, 0, mouth === "small" ? -86 : -74, 13, -96], 7, s.ink);
   else {
@@ -312,15 +361,76 @@ function paint(g: G, s: Skin, f: Face, T: number) {
     curve(g, [0, y0 + 6, sw * 0.2, y0 + len * 0.55, sw * 0.8, y0 + len * 0.8], 5, TONGUE_DARK);
     curve(g, [-8, y0 + 4, -8 + sw * 0.2, y0 + len * 0.4, -6 + sw * 0.6, y0 + len * 0.6], 4, "rgba(255,255,255,.35)");
   }
-  const l = f.l ?? [-104, -44];
-  const r = f.r ?? [104, -44];
-  arm(g, s, -1, l, f.fingers ?? 0);
-  arm(g, s, 1, r, -(f.fingers ?? 0));
+  g.restore();
+  if (far !== -1) limb(-1, l, f.fingers ?? 0);
+  if (far !== 1) limb(1, r, -(f.fingers ?? 0));
   if (f.cover)
     for (const [x, y] of [l, r]) {
       disc(g, x, y, 12 + 18 * f.cover, s.ink);
       disc(g, x, y, 7 + 18 * f.cover, s.body);
     }
+}
+
+/** A jagged bolt from one point to another, redrawn differently every few frames. */
+function bolt(g: G, x0: number, y0: number, x1: number, y1: number, T: number, w = 9) {
+  const pts = [x0, y0];
+  const n = Math.max(3, Math.round(Math.hypot(x1 - x0, y1 - y0) / 60));
+  for (let i = 1; i < n; i++) {
+    const k = i / n;
+    const j = Math.sin(Math.floor(T * 24) * 12.9898 + i * 78.233) * 43758.5453;
+    pts.push(x0 + (x1 - x0) * k + ((j - Math.floor(j)) - 0.5) * 60, y0 + (y1 - y0) * k + ((j * 1.7 - Math.floor(j * 1.7)) - 0.5) * 60);
+  }
+  pts.push(x1, y1);
+  line(g, pts, w * 2.4, "rgba(96,200,255,.4)");
+  line(g, pts, w, "#bfeaff");
+  line(g, pts, w * 0.4, "#fff");
+}
+/** A hood over his cream and straw, open at the face. */
+function hood(g: G, fill: string, trim: string) {
+  g.beginPath();
+  g.moveTo(-98, -146);
+  g.bezierCurveTo(-112, -236, -52, -270, 6, -268);
+  g.bezierCurveTo(60, -268, 110, -232, 98, -146);
+  g.quadraticCurveTo(0, -178, -98, -146);
+  g.closePath();
+  g.lineJoin = "round";
+  g.strokeStyle = "#1c0f0a";
+  g.lineWidth = 11;
+  g.stroke();
+  g.fillStyle = fill;
+  g.fill();
+  curve(g, [-86, -154, 0, -186, 86, -154], 7, trim);
+}
+
+/** A toy blaster, grip at 0,0, pointing right. */
+function blaster(g: G, x: number, y: number, dir: number, rot = 0) {
+  g.save();
+  g.translate(x, y);
+  g.scale(dir, 1);
+  g.rotate(rot);
+  g.lineJoin = "round";
+  const part = (p: number[], fill: string) => {
+    g.beginPath();
+    g.moveTo(p[0]!, p[1]!);
+    for (let i = 2; i < p.length; i += 2) g.lineTo(p[i]!, p[i + 1]!);
+    g.closePath();
+    g.strokeStyle = "#4a1a08";
+    g.lineWidth = 9;
+    g.stroke();
+    g.fillStyle = fill;
+    g.fill();
+  };
+  part([-6, 4, 16, 4, 12, 38, -12, 38], "#3aa0ff");
+  part([-16, -20, 72, -20, 72, 8, -16, 8], "#ff8a2a");
+  part([72, -15, 98, -15, 98, 3, 72, 3], "#ffd23f");
+  disc(g, 12, -6, 6, "#fff3c4");
+  g.restore();
+}
+function dart(g: G, x: number, y: number, dir: number) {
+  line(g, [x, y, x + dir * 30, y], 15, "#4a1a08");
+  line(g, [x, y, x + dir * 30, y], 8, "#3aa0ff");
+  disc(g, x + dir * 34, y, 12, "#4a1a08");
+  disc(g, x + dir * 34, y, 8, "#ff8a2a");
 }
 
 function paintBack(g: G, s: Skin, T: number) {
@@ -339,7 +449,7 @@ const rig = {
   act: "",
   T: 0,
   x: 0, y: 0, sx: 1, sy: 1, tilt: 0, size: 1,
-  lx: 0, ly: 0, tongue: 0, swing: 0, lX: -104, lY: -44, rX: 104, rY: -44, fingers: 0, cover: 0, legs: 0,
+  lx: 0, ly: 0, tongue: 0, swing: 0, lX: -104, lY: -44, rX: 104, rY: -44, fingers: 0, cover: 0, legs: 0, turn: 0,
   /** The squash spring, and the cream's. */
   q: 0, qv: 0, jx: 0, jv: 0,
   air: 0,
@@ -802,11 +912,147 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
       break;
     }
     case "stroll": {
-      // An unhurried waddle, one foot and then the other.
-      const w = Math.sin(T * 4.2);
+      // An unhurried walk, turned the way he is going.
+      const w = Math.sin(T * 5);
       shadow(m.x);
-      at(m.x, d.y - Math.abs(w) * 4, 1, 1, w * 0.045 + m.dir * 0.02);
-      front(g, skin, { lx: m.dir * 0.8, legs: w, l: [-104, -46 + w * 9], r: [104, -46 - w * 9] }, T);
+      at(m.x, d.y - Math.abs(w) * 5, 1, 1 + Math.abs(w) * 0.015, m.dir * 0.03 + w * 0.02);
+      front(g, skin, { turn: m.dir, lx: m.dir * 0.4, legs: w, l: [-104 + w * 22, -44], r: [104 - w * 22, -44] }, T);
+      break;
+    }
+    case "zoom": {
+      // Zoomies: flat out, leaning into it, arms streaming behind.
+      const w = Math.sin(T * 24);
+      shadow(m.x);
+      at(m.x, d.y - Math.abs(w) * 7, 1.04, 0.97, m.dir * 0.2);
+      front(g, skin, { turn: m.dir, eyes: "happy", mouth: "open", legs: w, l: [-74 - m.dir * 70, -74 + w * 6], r: [74 - m.dir * 70, -74 - w * 6] }, T);
+      want.post = () => {
+        for (let i = 0; i < 3; i++) {
+          const q = (T * 3 + i / 3) % 1;
+          line(g, [-m.dir * (120 + q * 90), -36 - i * 48, -m.dir * (175 + q * 130), -36 - i * 48], 7, `rgba(243,238,228,${0.55 * (1 - q)})`);
+        }
+      };
+      break;
+    }
+    case "pant": {
+      // He skids to a stop and gets his breath back.
+      const skid = 1 - step(t, 0, 0.45);
+      const puff = Math.sin(T * 9);
+      shadow(m.x);
+      at(m.x, d.y, 1 + puff * 0.02 + skid * 0.06, 1 - puff * 0.035 - skid * 0.06, -m.dir * 0.22 * skid);
+      front(g, skin, { turn: m.dir * skid, eyes: skid > 0.3 ? "open" : "happy", mouth: "open", tongue: 0.3 * (1 - skid), l: [-100, -36], r: [100, -36] }, T);
+      break;
+    }
+    case "crouch": {
+      // Winding up for a jump, eyes on where he means to land.
+      const k = cl(t / Math.max(0.1, m.dur));
+      const wind = step(k, 0, 0.5);
+      shadow(m.x, 1.05);
+      at(m.x + Math.sin(T * 34) * 3 * k * (m.dur > 1 ? 1.7 : 0.5), d.y, 1 + wind * 0.13, 1 - wind * 0.22);
+      front(g, skin, { lx: m.dir, ly: -1, mouth: "small", l: [-120, -60], r: [120, -60] }, T);
+      break;
+    }
+    case "air": {
+      const up = (m.rise ?? 0) > 0;
+      const flap = Math.sin(T * 16);
+      shadow(m.x);
+      at(m.x, d.y, up ? 0.93 : 1.03, up ? 1.12 : 1, m.dir * (up ? 0.1 : -0.06));
+      front(g, skin, { turn: m.dir * 0.45, ly: up ? -1 : 1, mouth: "open", legs: up ? 0 : flap, l: [-110, up ? -150 : -130 + flap * 16], r: [110, up ? -150 : -130 - flap * 16] }, T);
+      break;
+    }
+    case "cling": {
+      // Not quite. He hangs on by his mittens and kicks.
+      const kick = Math.sin(T * 15);
+      at(m.x, d.y, 1, 1.04, kick * 0.05);
+      front(g, skin, { eyes: "shut", mouth: "small", legs: kick, l: [-64, -160], r: [64, -160] }, T);
+      break;
+    }
+    case "dazed": {
+      shadow(m.x, 1.08);
+      at(m.x, d.y, 1.07, 0.9, Math.sin(T * 3.5) * 0.06);
+      front(g, skin, { eyes: "crossed", mouth: "small", l: [-100, -30], r: [100, -30] }, T);
+      want.post = () => {
+        for (let i = 0; i < 3; i++) {
+          const a = T * 4 + (i * TAU) / 3;
+          disc(g, Math.cos(a) * 74, -238 + Math.sin(a) * 16, 8, "#ffe27a");
+        }
+      };
+      break;
+    }
+    case "wobble": {
+      // He made it, just. Arms out until he has his balance.
+      const k = 1 - cl(t / Math.max(0.1, m.dur));
+      const w = Math.sin(T * 11) * k;
+      shadow(m.x);
+      at(m.x, d.y, 1, 1, w * 0.2);
+      front(g, skin, { mouth: k > 0.3 ? "open" : "grin", l: [-120, -88 + w * 70], r: [120, -88 - w * 70] }, T);
+      break;
+    }
+    case "dangle": {
+      // Sitting up on something, feet swinging, watching the room and the chat under him.
+      const look = [0, -0.8, 0, 0.8, 0, 0][Math.floor(T / 2.4) % 6]!;
+      const down = T % 13 > 10.5;
+      shadow(m.x, 1.05);
+      at(m.x, d.y + 7, 1.03, 0.93 + 0.01 * Math.sin(T * 1.6), 0.03 * Math.sin(T * 1.2));
+      front(g, skin, { eyes: T % 9 > 7.6 ? "happy" : "open", lx: down ? 0 : look, ly: down ? 1 : 0, legs: Math.sin(T * 3.2), l: [-96, -30], r: [96, -30] }, T);
+      break;
+    }
+    case "trip": {
+      // Over he goes. He lies there a second, then pretends it never happened.
+      const flat = step(t, 0, 0.28) * (1 - step(t, 1.5, 1.85));
+      const hop = Math.sin(cl((t - 1.5) / 0.4) * Math.PI);
+      shadow(m.x + m.dir * 80 * flat, 1 + flat * 0.4);
+      at(m.x + m.dir * 26 * flat, d.y - hop * 24, 1, 1, m.dir * 1.47 * flat);
+      if (t < 1.6) front(g, skin, { eyes: "shut", mouth: t < 0.3 ? "open" : "small", l: [-110, -150], r: [110, -150] }, T);
+      else front(g, skin, { lx: t < 2.5 ? -1 : t < 3 ? 1 : 0, mouth: "small", eyes: t > 3.1 ? "happy" : "open" }, T);
+      break;
+    }
+    case "nerf": {
+      // Two good shots, then he looks down the barrel to see why it stopped.
+      const shots = [1.1, 1.7];
+      const aim = step(t, 0.3, 0.7) * (1 - step(t, 2.7, 3));
+      const peer = step(t, 3, 3.3);
+      const since = t - 4;
+      const kick = shots.reduce((k, at0) => Math.max(k, t > at0 ? 1 - cl((t - at0) / 0.25) : 0), 0);
+      const daze = since > 0 ? 1 - step(since, 1.1, 1.5) : 0;
+      const shake = t > 2.15 && t < 2.75 ? Math.sin(T * 30) : 0;
+      shadow(m.x);
+      at(m.x - m.dir * kick * 12, d.y, 1, 1 - daze * 0.05, -m.dir * kick * 0.12 + Math.sin(T * 6) * 0.1 * daze);
+      const out: [number, number] = [m.dir * 220, -88 + shake * 10];
+      if (since > 0) front(g, skin, daze > 0.2 ? { eyes: "crossed", mouth: "open", tongue: 0.3, l: [-100, -30], r: [100, -30] } : { eyes: "happy", mouth: "small" }, T);
+      else if (peer > 0.5) front(g, skin, { eyes: "wink", lx: 1, mouth: "small", r: [170, -124] }, T);
+      else front(g, skin, { turn: m.dir * aim, lx: m.dir, ly: t > 2.15 ? 0.6 : 0, eyes: aim > 0.5 && t < 2.1 ? "wink" : "open", mouth: t > 2.15 ? "small" : "grin", ...(m.dir > 0 ? { r: out } : { l: out }) }, T);
+      want.post = () => {
+        if (since < 0) {
+          g.save();
+          g.globalAlpha *= step(t, 0.15, 0.4);
+          if (peer > 0.5) blaster(g, 166, -112, -1, 0.05);
+          else blaster(g, m.dir * (122 - kick * 14), -90 + shake * 9, m.dir, -kick * 0.3 + shake * 0.12);
+          g.restore();
+          for (const at0 of shots) {
+            const q = (t - at0) / 0.9;
+            if (q <= 0 || q >= 1) continue;
+            g.save();
+            g.globalAlpha *= 1 - q * q * q;
+            dart(g, m.dir * (230 + q * 1000), -102 + q * q * 70, m.dir);
+            g.restore();
+          }
+          return;
+        }
+        if (since < 0.7) {
+          g.save();
+          g.globalAlpha *= 1 - since / 0.7;
+          blaster(g, 166 + since * 50, -112 + since * since * 520, -1, -since * 3);
+          g.restore();
+        }
+        // The dart, stuck to his forehead, until it drops off.
+        const drop = Math.max(0, since - 1.5);
+        if (drop < 0.6) {
+          const y = -158 + drop * drop * 700;
+          disc(g, 0, y, 15, "#4a1a08");
+          disc(g, 0, y, 10.5, "#ff8a2a");
+          disc(g, 0, y, 5, "#3aa0ff");
+        }
+      };
       break;
     }
     case "sit": {
@@ -852,23 +1098,239 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
       };
       break;
     }
+    case "class": {
+      // For a few seconds he is a Path of Exile 2 class, after Rawad's Boba class art, and has a go at its attack.
+      const D = m.dir;
+      const on = step(t, 0.25, 0.45) * (1 - step(t, m.dur - 0.5, m.dur - 0.3));
+      const poof = Math.max(0, 1 - Math.abs(t - 0.35) / 0.35, 1 - Math.abs(t - (m.dur - 0.4)) / 0.35);
+      const a = t - 1.6;
+      const live = a > 0 && a < 4.4;
+      let face: Face = { mouth: "grin" };
+      let gear = () => {};
+      let pose: [number, number, number, number] = [0, 1, 1, 0];
+      if (m.sign === "warrior") {
+        // Two overhead slams with a mace as big as he is.
+        const c = live ? a % 2.2 : -1;
+        const ang = c < 0 ? -0.5 : c < 0.8 ? -0.5 - 0.6 * step(c, 0, 0.6) : c < 0.92 ? -1.1 + 2.8 * ((c - 0.8) / 0.12) : c < 1.6 ? 1.7 : 1.7 - 2.2 * ((c - 1.6) / 0.6);
+        const hit = c >= 0.92 ? c - 0.92 : -1;
+        const squash = hit >= 0 ? 1 - cl(hit / 0.3) : 0;
+        pose = [0, 1 + squash * 0.1, 1 - squash * 0.14 + (c > 0 && c < 0.8 ? 0.06 : 0), D * (ang > 0 ? 0.08 : -0.05)];
+        face = { lx: D, eyes: c > 0 && c < 0.8 ? "open" : hit >= 0 && hit < 0.5 ? "shut" : "open", mouth: live ? "open" : "grin", l: [-74 + D * 60, -110 + ang * 30], r: [74 + D * 60, -110 + ang * 30] };
+        gear = () => {
+          g.save();
+          g.translate(D * 44, -92);
+          g.rotate(D * ang);
+          line(g, [0, 30, 0, -150], 22, "#2a160c");
+          line(g, [0, 30, 0, -150], 12, "#8a5a34");
+          for (let i = 0; i < 8; i++) {
+            const q = (i * TAU) / 8;
+            line(g, [Math.cos(q) * 40, -178 + Math.sin(q) * 40, Math.cos(q) * 66, -178 + Math.sin(q) * 66], 13, "#2a160c");
+            line(g, [Math.cos(q) * 40, -178 + Math.sin(q) * 40, Math.cos(q) * 62, -178 + Math.sin(q) * 62], 6, "#d8dde6");
+          }
+          disc(g, 0, -178, 50, "#2a160c");
+          disc(g, 0, -178, 42, "#8b93a3");
+          disc(g, -12, -192, 14, "rgba(255,255,255,.35)");
+          g.restore();
+          // A steel helm with horns.
+          g.beginPath();
+          g.arc(0, -168, 88, Math.PI, 0);
+          g.closePath();
+          g.strokeStyle = "#2a160c";
+          g.lineWidth = 11;
+          g.stroke();
+          g.fillStyle = "#8b93a3";
+          g.fill();
+          g.fillStyle = "#6c7484";
+          g.fillRect(-9, -252, 18, 96);
+          for (const k of [-1, 1]) {
+            curve(g, [k * 80, -206, k * 132, -214, k * 124, -272], 22, "#2a160c");
+            curve(g, [k * 80, -206, k * 132, -214, k * 124, -272], 12, CREAM);
+          }
+          if (hit >= 0 && hit < 0.6) {
+            const q = hit / 0.6;
+            g.save();
+            g.globalAlpha *= 1 - q;
+            g.translate(D * 250, -6);
+            g.scale(1, 0.22);
+            for (const r of [60 + q * 220, 30 + q * 150]) {
+              g.beginPath();
+              g.arc(0, 0, r, 0, TAU);
+              g.strokeStyle = "#ffe08a";
+              g.lineWidth = 16;
+              g.stroke();
+            }
+            g.restore();
+            for (let i = 0; i < 6; i++) disc(g, D * (250 + (i - 2.5) * 44 * (0.4 + q)), -10 - Math.sin(q * Math.PI) * (60 + i * 16), 10 - q * 6, `rgba(120,100,90,${1 - q})`);
+          }
+        };
+      } else if (m.sign === "ranger") {
+        // Four arrows, one eye shut.
+        const c = live ? a % 1.1 : -1;
+        const pull = c < 0 ? 0 : c < 0.7 ? step(c, 0, 0.6) : 0;
+        pose = [-D * (c > 0.7 && c < 0.85 ? 8 : 0), 1, 1, 0];
+        face = { turn: D * 0.7 * on, lx: D, eyes: live ? "wink" : "open", mouth: "small", ...(D > 0 ? { r: [220, -96] } : { l: [-220, -96] }) };
+        gear = () => {
+          hood(g, "#3f6b35", "#2c4a25");
+          const bx = D * 132;
+          g.save();
+          g.translate(bx, -96);
+          g.scale(D, 1);
+          g.beginPath();
+          g.arc(-40, 0, 104, -1.05, 1.05);
+          g.strokeStyle = "#2a160c";
+          g.lineWidth = 17;
+          g.lineCap = "round";
+          g.stroke();
+          g.strokeStyle = "#9a6a3a";
+          g.lineWidth = 8;
+          g.stroke();
+          const sx = 12 - pull * 60;
+          line(g, [12, -90, sx, 0, 12, 90], 3, CREAM);
+          if (pull > 0.05) {
+            line(g, [sx, 0, sx + 96, 0], 6, "#8a5a34");
+            line(g, [sx + 96, -9, sx + 116, 0, sx + 96, 9], 6, CREAM);
+          }
+          g.restore();
+          if (live)
+            for (let i = 0; i < 4; i++) {
+              const q = (a - 0.7 - i * 1.1) / 0.8;
+              if (q <= 0 || q >= 1) continue;
+              g.save();
+              g.globalAlpha *= 1 - q * q * q;
+              const ax = D * (180 + q * 1300);
+              line(g, [ax, -96 + q * q * 40, ax + D * 90, -96 + q * q * 46], 7, "#8a5a34");
+              line(g, [ax + D * 88, -106 + q * q * 46, ax + D * 110, -96 + q * q * 46, ax + D * 88, -86 + q * q * 46], 7, CREAM);
+              g.restore();
+            }
+        };
+      } else if (m.sign === "sorceress") {
+        // An orb of lightning, and two bolts from it.
+        const zap = live && (a % 2 > 0.7 && a % 2 < 1.1);
+        const charge = live ? step(a % 2, 0, 0.7) : 0;
+        pose = [zap ? -D * 8 : 0, 1, 1 + (zap ? 0.04 : 0), zap ? -D * 0.06 : 0];
+        face = { lx: D, ly: -0.5, eyes: zap ? "happy" : "open", mouth: zap ? "open" : "grin", ...(D > 0 ? { r: [130, -170] } : { l: [-130, -170] }) };
+        gear = () => {
+          // The hat.
+          g.beginPath();
+          g.moveTo(-74, -182);
+          g.quadraticCurveTo(-10, -300, 44 * D, -338);
+          g.quadraticCurveTo(30, -260, 74, -182);
+          g.closePath();
+          g.lineJoin = "round";
+          g.strokeStyle = "#141a4a";
+          g.lineWidth = 11;
+          g.stroke();
+          g.fillStyle = "#3b4fd1";
+          g.fill();
+          oval(g, 0, -182, 122, 22, "#141a4a");
+          oval(g, 0, -185, 114, 16, "#3b4fd1");
+          disc(g, 4, -236, 9, "#ffe27a");
+          const ox = D * 142;
+          const oy = -214 + Math.sin(T * 5) * 6;
+          const r = 22 + charge * 16;
+          disc(g, ox, oy, r + 22, "rgba(96,200,255,.22)");
+          disc(g, ox, oy, r, "#7fd4ff");
+          disc(g, ox - r * 0.25, oy - r * 0.3, r * 0.45, "#fff");
+          bolt(g, ox - r, oy, ox + r, oy + 6, T, 3);
+          if (zap) bolt(g, ox, oy, D * 900, -40 - (Math.floor(a / 2) % 2) * 120, T, 10);
+        };
+      } else if (m.sign === "monk") {
+        // A spinning staff, then one charged strike.
+        const spin = live && a < 2.4;
+        const strike = live && a >= 2.8 && a < 3.5;
+        const ang = !live ? 0.5 : spin ? a * 9 : a < 2.8 ? 0.5 + (a - 2.4) * 2 : Math.PI / 2;
+        const hop = strike ? Math.sin(((a - 2.8) / 0.7) * Math.PI) : 0;
+        pose = [D * hop * 40, 1, 1 + hop * 0.06, D * hop * 0.14];
+        face = { lx: D, eyes: spin ? "happy" : "open", mouth: strike ? "open" : "grin", l: [-30, -84], r: [30, -84] };
+        gear = () => {
+          // The headband, tails flying behind.
+          for (const k of [0, 1]) curve(g, [-D * 84, -158, -D * (130 + k * 14), -150 - k * 26 + Math.sin(T * 7 + k) * 10, -D * (176 + k * 10), -166 + k * 30 + Math.sin(T * 6 + k) * 14], 12, "#e8742a");
+          curve(g, [-88, -150, 0, -176, 88, -150], 17, "#2a160c");
+          curve(g, [-88, -150, 0, -176, 88, -150], 10, "#e8742a");
+          g.save();
+          g.translate(D * (strike ? 60 : 0), -86);
+          g.rotate(D * ang);
+          line(g, [0, -170, 0, 170], 20, "#2a160c");
+          line(g, [0, -170, 0, 170], 10, "#8a5a34");
+          for (const y of [-170, 170]) {
+            disc(g, 0, y, 16, "#2a160c");
+            disc(g, 0, y, 10, "#c9ced8");
+          }
+          g.restore();
+          if (spin) {
+            g.beginPath();
+            g.arc(0, -86, 172, ang * D - 1.2, ang * D);
+            g.strokeStyle = "rgba(127,212,255,.35)";
+            g.lineWidth = 10;
+            g.stroke();
+          }
+          if (strike) for (let i = 0; i < 3; i++) bolt(g, D * 230, -86, D * (420 + i * 60), -200 + i * 110, T + i, 7);
+        };
+      } else {
+        // The witch: a hood, a green flame, and one very small skeleton.
+        const up = step(a, 0.2, 0.8) * (1 - step(a, 3.7, 4.2));
+        face = { lx: D, eyes: live && a % 3 > 2.2 ? "happy" : "open", mouth: "grin", ...(D > 0 ? { r: [130, -160] } : { l: [-130, -160] }) };
+        gear = () => {
+          hood(g, "#3a2452", "#6d3fb0");
+          const fx = D * 138;
+          const flick = Math.sin(T * 13) * 5;
+          oval(g, fx, -214, 20, 30 + flick, "rgba(109,255,122,.3)");
+          oval(g, fx, -208, 12, 20 + flick, "#6dff7a");
+          oval(g, fx, -202, 6, 10, "#eaffea");
+          if (up <= 0.01) return;
+          g.save();
+          g.translate(D * 250, (1 - up) * 130);
+          g.globalAlpha *= Math.min(1, up * 2);
+          const jig = Math.sin(T * 9);
+          g.rotate(jig * 0.12);
+          line(g, [0, -92, 0, -44], 9, CREAM);
+          for (const y of [-80, -66, -52]) line(g, [-18, y, 18, y], 6, CREAM);
+          line(g, [-18, -84, -44, -84 - jig * 26], 7, CREAM);
+          line(g, [18, -84, 44, -84 + jig * 26], 7, CREAM);
+          line(g, [-8, -44, -14 - jig * 6, -4], 7, CREAM);
+          line(g, [8, -44, 14 - jig * 6, -4], 7, CREAM);
+          disc(g, 0, -118, 30, "#2a160c");
+          disc(g, 0, -118, 25, CREAM);
+          disc(g, -9, -120, 6, "#2a160c");
+          disc(g, 9, -120, 6, "#2a160c");
+          line(g, [-8, -104, 8, -104], 4, "#2a160c");
+          g.restore();
+        };
+      }
+      shadow(m.x);
+      at(m.x + pose[0], d.y, pose[1], pose[2], pose[3]);
+      front(g, skin, on > 0.5 ? face : { eyes: "shut", mouth: "small" }, T);
+      want.post = () => {
+        if (on > 0.5) gear();
+        if (poof > 0)
+          for (let i = 0; i < 8; i++) {
+            const q = (i * TAU) / 8 + 0.4;
+            const far = 50 + (1 - poof) * 80;
+            disc(g, Math.cos(q) * far * 1.25, -120 + Math.sin(q) * far, 26 + poof * 44, `rgba(243,238,228,${Math.min(1, poof * 1.6)})`);
+          }
+      };
+      break;
+    }
     default: {
       if (m.evil) {
         // He prowls: low, leaning into it.
         const wob = Math.sin(T * 9);
         shadow(m.x);
         at(m.x, d.y - Math.abs(wob) * 2, 1.03, 0.88, m.dir * 0.08);
-        front(g, skin, { lx: m.dir, legs: wob, l: [-96, -62 + wob * 7], r: [96, -62 - wob * 7], fingers: 0.1 }, T);
+        front(g, skin, { turn: m.dir * 0.8, lx: m.dir * 0.4, legs: wob, l: [-96, -62 + wob * 7], r: [96, -62 - wob * 7], fingers: 0.1 }, T);
       } else {
         // He hops, and lands softly.
         const air = Math.abs(Math.sin(T * 5));
         const squash = (1 - air) * 0.08;
         shadow(m.x, 1 - air * 0.25);
         at(m.x, d.y - air * 30, 1 + squash, 1 - squash + air * 0.04, m.dir * 0.04);
-        front(g, skin, { lx: m.dir, mouth: "open", eyes: "open", l: [-104, -50 - air * 34], r: [104, -50 - air * 34] }, T);
+        front(g, skin, { turn: m.dir * 0.7, lx: m.dir * 0.4, mouth: "open", eyes: "open", l: [-104, -50 - air * 34], r: [104, -50 - air * 34] }, T);
       }
     }
   }
+
+  // The Twitch pet can be off the ground; nothing in the hunt is.
+  want.y -= m.lift ?? 0;
 
   /* ── glide towards it ── */
   const r = rig;
@@ -879,7 +1341,7 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
   r.m = m;
   const k = (rate: number) => (fresh ? 1 : 1 - Math.exp(-dt * rate));
   const was = { x: r.x, air: r.air };
-  const to = (key: "x" | "y" | "sx" | "sy" | "tilt" | "size" | "lx" | "ly" | "tongue" | "swing" | "lX" | "lY" | "rX" | "rY" | "fingers" | "cover" | "legs", v: number, rate: number) => (r[key] += (v - r[key]) * k(rate));
+  const to = (key: "x" | "y" | "sx" | "sy" | "tilt" | "size" | "lx" | "ly" | "tongue" | "swing" | "lX" | "lY" | "rX" | "rY" | "fingers" | "cover" | "legs" | "turn", v: number, rate: number) => (r[key] += (v - r[key]) * k(rate));
   to("x", want.x, 22);
   to("y", want.y, 22);
   to("sx", want.sx, 18);
@@ -897,6 +1359,7 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
   to("fingers", f.fingers ?? 0, 30);
   to("cover", f.cover ?? 0, 20);
   to("legs", f.legs ?? 0, 30);
+  to("turn", f.turn ?? 0, 9);
 
   // Weight: a squash on landing, on a hit and at the start of anything new.
   r.air = d.y - r.y;
@@ -942,7 +1405,7 @@ export function drawMonster(g: G, h: Pick<Hunt, "monster" | "gift">, d: Ground, 
   g.scale(r.size * r.sx * (1 - r.q * 0.7), r.size * r.sy * (1 + r.q));
   want.pre?.();
   if (want.behind) paintBack(g, skin, T);
-  else paint(g, skin, { ...f, lx: r.lx, ly: r.ly, tongue: r.tongue, swing: r.swing, l: [r.lX, r.lY], r: [r.rX, r.rY], fingers: r.fingers, cover: r.cover, legs: r.legs }, T);
+  else paint(g, skin, { ...f, lx: r.lx, ly: r.ly, tongue: r.tongue, swing: r.swing, l: [r.lX, r.lY], r: [r.rX, r.rY], fingers: r.fingers, cover: r.cover, legs: r.legs, turn: r.turn }, T);
   want.post?.();
   g.restore();
   return { landed: landed ? r.x : NaN };

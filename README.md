@@ -360,3 +360,5 @@ With the Aitum Vertical plugin (OBS 33 build), OBS has a second, portrait canvas
 Optional, all git-ignored: `tiktok/.env` (`TIKTOK_USERNAME`, `PORT`, `EULER_API_KEY`) and `tiktok/data/blocked-names.txt` (one word a line; a viewer name containing it shows as "A viewer", on top of the built-in English filter).
 
 `npm run verify:hunt` runs it end to end; add `-- --shots` for a picture of every taunt in `.verify/hunt/`.
+
+Between reactions he amuses himself, about once a minute: zoomies, a toy blaster, tripping over, turning into a Path of Exile 2 class for one attack (warrior, ranger, sorceress, monk, witch), and climbing. In the lounge and on the away scenes he climbs the command cards and then the chat box (it can take him two goes) and sits on its corner; on the HUD he hops onto the support card when it stands on the bottom edge. He turns to face the way he walks. `window.boba.play("climb")` (or `"zoomies"`, `"nerf"`, `"trip"`, `"class"`) starts one by hand outside OBS.

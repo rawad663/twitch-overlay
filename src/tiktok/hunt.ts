@@ -86,6 +86,9 @@ export interface Arrow {
   treat: boolean;
 }
 
+/** What only the Twitch pet does (src/overlay/pet). */
+export type PetAct = "stroll" | "sit" | "treat" | "woken" | "zoom" | "pant" | "crouch" | "air" | "cling" | "dazed" | "wobble" | "dangle" | "trip" | "nerf" | "class";
+
 export interface Monster {
   evil: boolean;
   boss: boolean;
@@ -93,8 +96,10 @@ export interface Monster {
   max: number;
   x: number;
   dir: 1 | -1;
-  /** The last four are for the Twitch overlay, where he is only a pet (src/overlay/pet). */
-  act: Act | "walk" | "rest" | "stroll" | "sit" | "treat" | "woken";
+  act: Act | "walk" | "rest" | PetAct;
+  /** The Twitch pet only: how far his feet are off the ground, and whether he is on the way up. */
+  lift?: number;
+  rise?: number;
   /** Seconds into the act, and how long it lasts. */
   t: number;
   dur: number;

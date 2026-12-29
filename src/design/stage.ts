@@ -154,6 +154,10 @@ export interface PetSpot {
   avoid?: readonly [number, number];
   /** 1 is about 210 tall. */
   scale: number;
+  /** How far his zoomies take him, when that is further than he walks. */
+  run?: readonly [number, number];
+  /** The way up onto the chat box: where he jumps from, the left edge of the command cards, a spot on top of them, and a spot on top of the chat. */
+  climb?: { launch: number; edge: number; step: { x: number; y: number }; top: { x: number; y: number } };
 }
 
 /**
@@ -162,12 +166,14 @@ export interface PetSpot {
  * (x≈750–1240 since 2026-12-20). His floor is a little up from the edge
  * because the PoE scene sets its HUD source a few pixels low. In the lounge he
  * sits in the corner between the camera circle and the command cards, and on
- * the away scene he has the open middle.
+ * the away scene he has the open middle. On both scenes he can climb the
+ * command cards and then the chat box, and sit on its top-left corner, clear
+ * of the nameplate.
  */
 export const PET_SPOT = {
   hud: { floor: 1070, from: 500, to: 1400, avoid: [700, 1290], scale: 0.48 },
-  chill: { floor: 1050, from: 996, to: 1016, scale: 0.74 },
-  away: { floor: 1036, from: 760, to: 1000, scale: 1.05 },
+  chill: { floor: 1050, from: 996, to: 1016, scale: 0.74, run: [1000, 1840], climb: { launch: 1010, edge: 1100, step: { x: 1105, y: 866 }, top: { x: CHILL_CHAT[0] + 78, y: CHILL_CHAT[1] } } },
+  away: { floor: 1036, from: 760, to: 1000, scale: 0.8, run: [520, 1080], climb: { launch: 1080, edge: 1160, step: { x: 1170, y: 866 }, top: { x: AWAY_CHAT[0] + 90, y: AWAY_CHAT[1] } } },
 } as const satisfies Record<string, PetSpot>;
 
 /**
@@ -182,7 +188,7 @@ export function petSpot(raw: string | null, where: keyof typeof PET_SPOT): PetSp
   const [a, b] = parts.map(Number);
   if (parts.length !== 2 || parts.some((p) => p === "") || !Number.isFinite(a) || !Number.isFinite(b)) return spot;
   const x = [a!, b!].map((v) => Math.max(60, Math.min(STAGE_W - 60, Math.round(v)))).sort((p, q) => p - q);
-  return { floor: spot.floor, scale: spot.scale, from: x[0]!, to: x[1]! };
+  return { floor: spot.floor, scale: spot.scale, from: x[0]!, to: x[1]!, climb: spot.climb };
 }
 
 /** Room reserved under a moved banner's rod: three lines of copy plus the cloth's point. */
