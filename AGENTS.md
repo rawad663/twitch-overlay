@@ -83,7 +83,7 @@ Images are references, never inline data: `lib:<name>` (shipped in `public/cards
 `src/overlay/pet/pet.ts` is the rules (pure, tested), `components/PetLayer.tsx` his canvas. He is on every source, asked for 2026-12-29 as "subtle", "reactive" and without new commands. He is drawn by the hunt's `src/tiktok/monster.ts`, so a change there shows on both platforms; nothing else is shared, and the hunt itself stays off Twitch.
 
 - **He only reacts.** Chat pace (sits after 3 quiet minutes, sleeps after 6), his name (once per 20s), and banners, which he takes from the director as they go up so its merging and priorities apply to him too. No text, names, sounds or asks. He gets a yes/no for his name, never the message.
-- **Still most of the time** — `pet.test.ts` holds the share of an hour he spends walking under a quarter.
+- **Still about half the time** while chat is talking, averaged over the three scenes (`PET.rest` and `PET.idle` are the gaps between walks and between bits; raised from about a quarter active on 2026-12-31). `pet.test.ts` holds the share. Quiet chat still sits him down and puts him to sleep.
 - **`PET_SPOT` in `stage.ts`** is where he lives. On the HUD he walks the bottom edge between the skill bars, across the camera, but never stops in front of it. `?boba=from,to` moves his walk on one source, `?boba=off` removes him.
 - A HUD hides him while an away scene is on air, like its banner. `rawad-pet` holds when chat last spoke, so his mood carries over between sources.
 

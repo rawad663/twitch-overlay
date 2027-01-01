@@ -18,9 +18,9 @@ export const PET = {
   /** This many messages in a minute is a busy chat, and he walks with a bounce. */
   busy: 10,
   /** Seconds he stays put between walks. */
-  rest: [35, 80] as const,
+  rest: [11, 26] as const,
   /** Seconds between the things he gets up to on his own. */
-  idle: [45, 100] as const,
+  idle: [13, 30] as const,
   /** Seconds he sits on something he climbed. */
   perch: [30, 60] as const,
   /** Pixels a second at full size; a smaller Boba covers less ground. */

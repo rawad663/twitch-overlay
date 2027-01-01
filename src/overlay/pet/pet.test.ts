@@ -48,7 +48,7 @@ describe("Boba on Twitch", () => {
     expect(["wave", "peekaboo"]).toContain(pet.monster.act);
   });
 
-  it("is still most of an hour, and never stops in front of the camera", () => {
+  it("keeps moving on the HUD, and never stops in front of the camera", () => {
     const { pet, run, chat } = make();
     const [a, b] = PET_SPOT.hud.avoid;
     let moving = 0;
@@ -61,8 +61,29 @@ describe("Boba on Twitch", () => {
       expect(x).toBeGreaterThanOrEqual(PET_SPOT.hud.from);
       expect(x).toBeLessThanOrEqual(PET_SPOT.hud.to);
     });
-    expect(moving / ticks).toBeGreaterThan(0.03);
-    expect(moving / ticks).toBeLessThan(0.3);
+    expect(moving / ticks).toBeGreaterThan(0.3);
+    expect(moving / ticks).toBeLessThan(0.55);
+  });
+
+  it("is still about half the time while chat is talking", () => {
+    let total = 0;
+    const spots: PetSpot[] = [PET_SPOT.hud, PET_SPOT.chill, PET_SPOT.away];
+    const seeds = [3, 7, 11, 19, 23];
+    for (const spot of spots) {
+      for (const seed of seeds) {
+        const { pet, run, chat } = make(seed, spot);
+        let still = 0;
+        let ticks = 0;
+        run(3600, () => {
+          if (ticks++ % 300 === 0) chat();
+          if (pet.idle) still++;
+        });
+        total += still / ticks;
+      }
+    }
+    const share = total / (spots.length * seeds.length);
+    expect(share).toBeGreaterThan(0.45);
+    expect(share).toBeLessThan(0.55);
   });
 
   it("climbs onto the chat box, sits there, and comes back down", () => {
@@ -73,18 +94,21 @@ describe("Boba on Twitch", () => {
         pet.play("climb");
         let sat = 0;
         let lowest: number = spot.floor;
+        let down = false;
         run(110, () => {
           if (pet.monster.act === "dangle") {
             sat++;
             expect(pet.y).toBe(spot.climb!.top.y);
             expect(pet.monster.x).toBe(spot.climb!.top.x);
           }
+          // he may be off to the next thing soon after, so catch him as he settles
+          if (sat && pet.idle) down ||= pet.y === spot.floor;
           lowest = Math.max(lowest, pet.y);
           expect(pet.monster.lift).toBeGreaterThanOrEqual(0);
         });
         expect(sat).toBeGreaterThan(250);
         expect(lowest).toBe(spot.floor);
-        expect(pet.y).toBe(spot.floor);
+        expect(down).toBe(true);
       }
     }
   });
@@ -149,8 +173,9 @@ describe("Boba on Twitch", () => {
     run(1);
     pet.alert("follow");
     expect(pet.monster.act).toBe("react");
-    run(40);
-    expect(pet.monster.x).toBe(to);
+    let arrived = false;
+    run(40, () => (arrived ||= pet.idle && pet.monster.x === to));
+    expect(arrived).toBe(true);
   });
 
   it("lets a raid interrupt a follow, not the other way round", () => {
