@@ -115,6 +115,29 @@ try {
   check("the numbers reach the feed panel", /\d/.test(await panel.textContent("#watching")) && /\d/.test(await panel.textContent("#likes")));
   if (shots) await panel.screenshot({ path: ".verify/hunt/feed.png" });
 
+  // A made-up feed and clock, so the five-minute line can be watched moving.
+  const aged = await browser.newPage({ viewport: { width: 380, height: 760 } });
+  aged.on("pageerror", (e) => errors.push(e.message));
+  const now = Date.now();
+  await aged.clock.install({ time: now });
+  await aged.routeWebSocket(/\/ws$/, (ws) => {
+    ws.onMessage(() => {
+      const items = [["comment", "old", 9], ["comment", "boss", 4], ["join", "", 3], ["comment", "latest", 1]].map(([kind, text, min]) => ({ kind, user: "Sam", text, at: now - min * 60_000 }));
+      ws.send(JSON.stringify({ t: "feed", items }));
+    });
+  });
+  await aged.goto(`${at}/feed`);
+  await aged.waitForFunction(() => document.querySelectorAll("#list li.comment").length === 3);
+  const below = () => aged.evaluate(() => { const l = document.getElementById("recent"); return l ? l.nextElementSibling.textContent : "no line"; });
+  check("the line sits above the last five minutes", (await below()) === "Samboss", await below());
+  if (shots) await aged.screenshot({ path: ".verify/hunt/feed-line.png" });
+  await aged.clock.runFor(70_000);
+  check("the line moves down as messages age", (await below()) === "Samjoined", await below());
+  await aged.uncheck("#joins");
+  check("the line skips hidden joins", (await below()) === "Samlatest", await below());
+  await aged.clock.runFor(240_000);
+  check("the line goes when nothing is recent", (await below()) === "no line", await below());
+
   const leaked = await page.evaluate(
     () =>
       new Promise((done) => {

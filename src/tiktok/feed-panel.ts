@@ -6,6 +6,21 @@ const list = $("list");
 const SAYS: Record<FeedItem["kind"], string> = { comment: "", join: "joined", follow: "followed you", share: "shared the LIVE", gift: "sent" };
 const MAX = 150;
 
+/** Everything under the line arrived in the last five minutes. It moves down by itself as messages age. */
+const RECENT = 5 * 60_000;
+const line = document.createElement("li");
+line.id = "recent";
+line.textContent = "Last 5 minutes";
+function placeLine() {
+  const joins = $<HTMLInputElement>("joins").checked;
+  const since = Date.now() - RECENT;
+  const items = Array.from(list.children).filter((li) => li !== line && (joins || li.className !== "join")) as HTMLElement[];
+  const first = items.findIndex((li) => Number(li.dataset.at) > since);
+  // With nothing older above it, or nothing recent below it, there is nothing to separate.
+  if (first < 1) line.remove();
+  else if (line.nextElementSibling !== items[first]) list.insertBefore(line, items[first]!);
+}
+
 const atBottom = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
 const toBottom = () => {
   list.scrollTop = list.scrollHeight;
@@ -18,13 +33,16 @@ function add(items: FeedItem[]) {
   for (const item of items) {
     const li = document.createElement("li");
     li.className = item.kind;
+    li.dataset.at = String(item.at);
     li.title = new Date(item.at).toLocaleTimeString();
     const who = document.createElement("b");
     who.textContent = item.user;
     li.append(who, [SAYS[item.kind], item.text ?? ""].filter(Boolean).join(" "));
     list.append(li);
   }
+  line.remove();
   while (list.children.length > MAX) list.firstElementChild!.remove();
+  placeLine();
   if (!stay) toBottom();
   else if (items.some((i) => i.kind !== "join")) $("down").hidden = false;
 }
@@ -63,6 +81,12 @@ list.onscroll = () => {
 $("down").onclick = toBottom;
 $<HTMLInputElement>("joins").onchange = (e) => {
   list.classList.toggle("nojoins", !(e.target as HTMLInputElement).checked);
+  placeLine();
   toBottom();
 };
+setInterval(() => {
+  const stay = !atBottom();
+  placeLine();
+  if (!stay) toBottom();
+}, 5000);
 connect();

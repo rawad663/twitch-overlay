@@ -344,7 +344,7 @@ The addresses:
 
 - **Overlay:** `http://hunt.localtest.me:4663/`, as a Link source in LIVE Studio, 1080x1920, over the whole scene. That name points back to this PC; LIVE Studio is reported to refuse `localhost`.
 - **Control page:** `http://localhost:4663/control`: bets, curses, boss, portal, single taunts, fake viewers.
-- **TikTok feed:** `http://localhost:4663/feed`: comments, gifts, follows, joins and the LIVE's numbers, as an OBS dock (Docks > Custom Browser Docks). For Rawad's eyes only.
+- **TikTok feed:** `http://localhost:4663/feed`: comments, gifts, follows, joins and the LIVE's numbers, as an OBS dock (Docks > Custom Browser Docks). A line separates the last five minutes from everything older. For Rawad's eyes only.
 - **Browser test:** `http://localhost:4664/?backdrop=1` with the demo running: the overlay over stand-ins for the camera and game.
 
 ### In OBS, beside the Twitch layout
