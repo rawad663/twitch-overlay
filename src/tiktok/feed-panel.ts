@@ -53,6 +53,29 @@ function numbers(s: Stats) {
   $("gifts").textContent = s.coins ? `${show(s.gifts)} (${show(s.coins)} coins)` : show(s.gifts);
 }
 
+let names: string[] = [];
+let watching: number | null = null;
+function viewers() {
+  const stay = !atBottom();
+  const chips = names.map((name) => {
+    const li = document.createElement("li");
+    li.textContent = li.title = name;
+    return li;
+  });
+  const unnamed = (watching ?? 0) - names.length;
+  if (names.length && unnamed > 0) {
+    const li = document.createElement("li");
+    li.className = "more";
+    li.textContent = `+${show(unnamed)} more`;
+    li.title = "TikTok has not sent their names";
+    chips.push(li);
+  }
+  $("names").textContent = "";
+  $("names").append(...chips);
+  // Another row of names makes the chat shorter; keep its last line in sight.
+  if (!stay) toBottom();
+}
+
 function connect() {
   const ws = new WebSocket(`ws://${location.host}/ws`);
   ws.onopen = () => {
@@ -63,13 +86,24 @@ function connect() {
     const m = JSON.parse(String(e.data)) as Wire;
     if (m.t === "feed") add(m.items);
     else if (m.t === "clear") list.textContent = "";
-    else if (m.t === "stats") numbers(m.stats);
+    else if (m.t === "stats") {
+      numbers(m.stats);
+      if (watching !== m.stats.watching) {
+        watching = m.stats.watching;
+        viewers();
+      }
+    } else if (m.t === "viewers") {
+      names = m.names;
+      viewers();
+    }
     else if (m.t === "status") {
       $("status").className = m.status.state;
       $("status").textContent = `TikTok: ${m.status.detail}`;
     }
   };
   ws.onclose = () => {
+    names = [];
+    viewers();
     $("status").className = "error";
     $("status").textContent = "The reader is not running. It should start with Windows; npm run tiktok:start brings it back.";
     setTimeout(connect, 2000);
