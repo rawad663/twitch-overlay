@@ -1,15 +1,17 @@
 /** A made-up audience, about ten times busier than a real evening so there is something to look at. */
 import type { FeedItem, HuntEvent, Stats } from "../src/tiktok/events";
+import type { FeedUser } from "../src/tiktok/feed";
 
 const NAMES = ["Sam", "Alex", "Mika", "Jules", "Noor", "Theo", "Kit", "Remy", "Dani", "Ozzy", "Priya", "Luca"];
 
 const SAID = ["what build is this?", "monk or witch?", "first time here, hi", "that boss is rude", "is this 1.0?", "HE LICKED THE SCREEN", "how much life do you have", "nice dodge"];
 
-export function startDemo(send: (ev: HuntEvent) => void, feed: (item: Omit<FeedItem, "at">, coins?: number) => void, stats: (change: Partial<Stats>) => void) {
+export function startDemo(send: (ev: HuntEvent) => void, feed: (item: Omit<FeedItem, "at">, coins?: number) => void, stats: (change: Partial<Stats>) => void, saw: (users: FeedUser[]) => void) {
   let likes = 312;
   stats({ watching: 9, likes });
   const emit = (ev: HuntEvent) => {
     send(ev);
+    if (ev.type !== "followers") saw([{ nickname: ev.user }]);
     if (ev.type === "like") stats({ likes: (likes += ev.count), watching: 6 + Math.floor(Math.random() * 9) });
     else if (ev.type === "comment") feed({ kind: "comment", user: ev.user, text: ev.vote ? String(ev.vote) : SAID[Math.floor(Math.random() * SAID.length)]! });
     else if (ev.type === "gift") feed({ kind: "gift", user: ev.user, text: ev.coins >= 30 ? "Doughnut" : ev.coins >= 10 ? "Friendship Necklace" : "Rose" }, ev.coins);

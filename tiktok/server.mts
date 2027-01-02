@@ -17,6 +17,8 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { WebSocketServer, type WebSocket } from "ws";
 import { DEFAULT_SETTINGS, type FeedItem, type HuntEvent, type ReaderStatus, type Settings, type Snapshot, type Stats, type Wire } from "../src/tiktok/events";
+import type { FeedUser } from "../src/tiktok/feed";
+import { makeViewers } from "../src/tiktok/viewers";
 import { startDemo } from "./demo";
 import { makeNamer, startReader } from "./reader";
 
@@ -131,6 +133,20 @@ const stats: Stats = { watching: null, likes: null, followers: null, newFollows:
 const change = (c: Partial<Stats>) => {
   Object.assign(stats, c);
   all("feed", { t: "stats", stats });
+  tellViewers();
+};
+const viewers = makeViewers(username);
+let told = "[]";
+const watchers = () => (status.state === "live" || status.state === "demo" ? viewers.names(Date.now(), stats.watching) : []);
+function tellViewers() {
+  const names = watchers();
+  if (JSON.stringify(names) === told) return;
+  told = JSON.stringify(names);
+  all("feed", { t: "viewers", names });
+}
+const saw = (users: (FeedUser | undefined)[]) => {
+  viewers.saw(users, Date.now());
+  tellViewers();
 };
 const feed = (item: Omit<FeedItem, "at">, coins = 0) => {
   const line: FeedItem = { ...item, at: Date.now() };
@@ -165,6 +181,7 @@ sockets.on("connection", (ws) => {
       }
       if (m.role === "feed") {
         send(ws, { t: "stats", stats });
+        send(ws, { t: "viewers", names: watchers() });
         send(ws, { t: "feed", items: recent });
       }
       publish();
@@ -194,6 +211,7 @@ const setStatus = (state: ReaderStatus["state"], detail: string) => {
   status.state = state;
   status.detail = detail;
   publish();
+  tellViewers();
 };
 
 http.on("error", (error: NodeJS.ErrnoException) => {
@@ -206,6 +224,7 @@ const onLive = (id: string) => {
   room = id;
   snapshot = null;
   recent = [];
+  viewers.clear();
   Object.assign(stats, { watching: null, likes: null, newFollows: 0, comments: 0, gifts: 0, coins: 0 });
   all("hunt", { t: "command", c: { cmd: "newlive" } });
   all("feed", { t: "clear" });
@@ -220,12 +239,12 @@ http.listen(port, "127.0.0.1", () => {
   console.log(`Test it in a browser:     http://localhost:${port}/?backdrop=1\n`);
   if (demo) {
     setStatus("demo", "a made-up audience");
-    startDemo(emit, feed, change);
+    startDemo(emit, feed, change, saw);
     return;
   }
   let blocked: string[] = [];
   try {
     blocked = readFileSync(resolve(data, "blocked-names.txt"), "utf8").split(/\r?\n/);
   } catch {}
-  pageOpened = startReader({ username, signKey: process.env.EULER_API_KEY?.trim() || undefined, name: makeNamer(blocked), emit, feed, stats: change, status: setStatus, onLive, wanted: () => [...roles.values()].some((r) => r !== null) });
+  pageOpened = startReader({ username, signKey: process.env.EULER_API_KEY?.trim() || undefined, name: makeNamer(blocked), emit, feed, saw, stats: change, status: setStatus, onLive, wanted: () => [...roles.values()].some((r) => r !== null) });
 });

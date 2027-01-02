@@ -5,7 +5,7 @@
  */
 import { RegExpMatcher, englishDataset, englishRecommendedTransformers } from "obscenity";
 import type { FeedItem, HuntEvent, ReaderStatus, Stats } from "../src/tiktok/events";
-import { cleanName, followerCount, giftEvent, makeLikeCounter, plain, rawName, voteOf, watchingNow, type ChatData, type FeedUser, type GiftData, type LikeData } from "../src/tiktok/feed";
+import { cleanName, followerCount, giftEvent, makeLikeCounter, plain, rawName, topViewers, voteOf, watchingNow, type ChatData, type FeedUser, type GiftData, type LikeData } from "../src/tiktok/feed";
 
 const OFFLINE_MS = 45_000;
 const DROPPED_MS = 8_000;
@@ -28,6 +28,8 @@ export interface ReaderOptions {
   emit: (ev: HuntEvent) => void;
   /** For Rawad's panel only: the real name and the comment itself. */
   feed: (item: Omit<FeedItem, "at">, coins?: number) => void;
+  /** For Rawad's panel only: these people are in the LIVE right now. */
+  saw: (users: (FeedUser | undefined)[]) => void;
   stats: (change: Partial<Stats>) => void;
   status: (state: ReaderStatus["state"], detail: string) => void;
   /** True while something is showing the overlay or its panels. TikTok is left alone otherwise. */
@@ -35,7 +37,7 @@ export interface ReaderOptions {
   onLive: (roomId: string) => void;
 }
 
-export function startReader({ username, signKey, name, emit, feed, stats, status, wanted, onLive }: ReaderOptions) {
+export function startReader({ username, signKey, name, emit, feed, saw, stats, status, wanted, onLive }: ReaderOptions) {
   let wake: () => void = () => undefined;
   const self = username.toLowerCase();
   const real = (user: FeedUser | undefined) => plain(rawName(user), 40) || "someone";
@@ -59,6 +61,7 @@ export function startReader({ username, signKey, name, emit, feed, stats, status
 
       live.on(E.CHAT, (raw: unknown) => {
         const d = raw as ChatData;
+        saw([d.user]);
         feed({ kind: "comment", user: real(d.user), text: plain(d.content ?? d.comment) });
         // His own comments are not shots at the monster.
         if ((d.user?.displayId ?? d.user?.uniqueId ?? "").toLowerCase() === self) return;
@@ -67,31 +70,37 @@ export function startReader({ username, signKey, name, emit, feed, stats, status
       });
       live.on(E.MEMBER, (raw: unknown) => {
         const d = raw as { user?: FeedUser; action?: number };
+        saw([d.user]);
         if (d.action === SUBSCRIBED) return;
         emit({ type: "join", user: name(d.user) });
         feed({ kind: "join", user: real(d.user) });
       });
       live.on(E.LIKE, (raw: unknown) => {
         const d = raw as LikeData;
+        saw([d.user]);
         const count = likes(d);
         const total = Number(d.total ?? d.totalLikeCount);
         if (Number.isFinite(total) && total > 0) stats({ likes: total });
         if (count > 0) emit({ type: "like", user: name(d.user), count });
       });
       live.on(E.FOLLOW, (raw: unknown) => {
+        saw([userOf(raw)]);
         emit({ type: "follow", user: name(userOf(raw)) });
         feed({ kind: "follow", user: real(userOf(raw)) });
       });
       live.on(E.SHARE, (raw: unknown) => {
+        saw([userOf(raw)]);
         emit({ type: "share", user: name(userOf(raw)) });
         feed({ kind: "share", user: real(userOf(raw)) });
       });
       live.on(E.ROOM_USER, (raw: unknown) => {
+        saw(topViewers(raw as Parameters<typeof topViewers>[0]));
         const watching = watchingNow(raw as { total?: string | number });
         if (watching !== null) stats({ watching });
       });
       live.on(E.GIFT, (raw: unknown) => {
         const d = raw as GiftData;
+        saw([d.user]);
         const ev = giftEvent(d, name(d.user));
         if (!ev || ev.type !== "gift") return;
         emit(ev);

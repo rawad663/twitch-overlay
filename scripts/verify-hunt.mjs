@@ -113,7 +113,12 @@ try {
   await panel.waitForFunction(() => document.querySelectorAll("#list li.comment").length > 2, null, { timeout: 30000 }).catch(() => {});
   check("comments reach the feed panel", (await panel.evaluate(() => document.querySelectorAll("#list li.comment").length)) > 2);
   check("the numbers reach the feed panel", /\d/.test(await panel.textContent("#watching")) && /\d/.test(await panel.textContent("#likes")));
-  if (shots) await panel.screenshot({ path: ".verify/hunt/feed.png" });
+  check("the feed panel names who is watching", (await panel.evaluate(() => document.querySelectorAll("#names li:not(.more)").length)) > 0);
+  if (shots) {
+    await panel.screenshot({ path: ".verify/hunt/feed.png" });
+    await panel.setViewportSize({ width: 614, height: 624 });
+    await panel.screenshot({ path: ".verify/hunt/feed-wide.png" });
+  }
 
   // A made-up feed and clock, so the five-minute line can be watched moving.
   const aged = await browser.newPage({ viewport: { width: 380, height: 760 } });
@@ -146,12 +151,12 @@ try {
         ws.onopen = () => ws.send(JSON.stringify({ t: "hello", role: "hunt" }));
         ws.onmessage = (e) => {
           const m = JSON.parse(e.data);
-          if (m.t === "feed" || "text" in (m.ev ?? {})) bad = true;
+          if (m.t === "feed" || m.t === "viewers" || "text" in (m.ev ?? {})) bad = true;
         };
         setTimeout(() => (ws.close(), done(bad)), 6000);
       }),
   );
-  check("comment text never reaches the overlay", !leaked);
+  check("comment text and real names never reach the overlay", !leaked);
   check("no errors on any page", errors.length === 0, errors.join(" | "));
 } finally {
   await browser?.close();

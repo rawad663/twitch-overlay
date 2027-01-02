@@ -63,6 +63,11 @@ export function watchingNow(data: { total?: string | number }): number | null {
   return data.total === undefined || data.total === "" || !Number.isFinite(n) || n < 0 ? null : Math.floor(n);
 }
 
+/** The people TikTok itself lists as in the LIVE: its top viewers, sent along with the count. */
+export function topViewers(data: { ranks?: { user?: FeedUser }[]; ranksList?: { user?: FeedUser }[] }): (FeedUser | undefined)[] {
+  return (data.ranks ?? data.ranksList ?? []).map((r) => r.user);
+}
+
 /** A comment that is only "1" or "2" (or "!1", "!2" like on Twitch) is a vote. The rest of the text is dropped here. */
 export function voteOf(data: ChatData): 1 | 2 | undefined {
   const text = (data.content ?? data.comment ?? "").trim();

@@ -78,6 +78,8 @@ export type Wire =
   | { t: "feed"; items: FeedItem[] }
   | { t: "clear" }
   | { t: "stats"; stats: Stats }
+  /** Real names, for the feed panel only. */
+  | { t: "viewers"; names: string[] }
   | { t: "event"; ev: HuntEvent }
   | { t: "command"; c: Command }
   | { t: "settings"; settings: Settings }
